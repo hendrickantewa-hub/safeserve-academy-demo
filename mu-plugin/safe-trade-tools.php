@@ -809,7 +809,12 @@ function st_render_staff_area() {
 	</section>
 
 	<section id="st-learners"><h2>Learners</h2>
-	<div class="st-scroll"><table class="st-table st-table--learners"><thead><tr><th>Learner</th><th>Enrolled</th><th>Progress</th>
+	<div class="st-filter" hidden>
+        <label for="st-search">Find a learner</label>
+        <input id="st-search" type="search" placeholder="Name or business">
+        <span role="status"></span>
+    </div>
+    <div class="st-scroll" tabindex="0" role="region" aria-label="Learner results"><table class="st-table st-table--learners"><thead><tr><th>Learner</th><th>Enrolled</th><th>Progress</th>
 	<?php foreach ( $rep['modules'] as $m ) : ?><th>M<?php echo (int) $m['n']; ?> time</th><?php endforeach; ?>
 	<?php foreach ( $rep['modules'] as $m ) : ?><th>M<?php echo (int) $m['n']; ?> quiz</th><?php endforeach; ?>
 	<th>Assignments</th><th>Last active</th></tr></thead><tbody>
@@ -823,7 +828,27 @@ function st_render_staff_area() {
 		<td><?php echo esc_html( wp_date( 'j M H:i', $r['last'] ) ); ?></td></tr>
 	<?php endforeach; ?>
 	</tbody></table></div>
-	</section>
+	<script>
+    (() => {
+        const section = document.getElementById('st-learners');
+        const filter = section.querySelector('.st-filter');
+        const search = filter.querySelector('input');
+        const rows = Array.from(section.querySelectorAll('tbody tr'));
+        function update() {
+            const query = search.value.trim().toLowerCase();
+            let count = 0;
+            for (const row of rows) {
+                row.hidden = !row.cells[0].textContent.toLowerCase().includes(query);
+                if (!row.hidden) count++;
+            }
+            filter.querySelector('[role=status]').textContent = count ? count + ' of ' + rows.length + ' shown' : 'No matching learners';
+        }
+        filter.hidden = false;
+        search.addEventListener('input', update);
+        update();
+    })();
+    </script>
+    </section>
 
 	<section id="st-assignments"><h2>Assignments</h2>
 	<?php $subs = st_submissions(); if ( ! $subs ) : ?><p>No submissions yet.</p><?php endif; ?>

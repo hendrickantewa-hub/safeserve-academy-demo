@@ -372,23 +372,36 @@ foreach ( $ss_media as $ss_i ) {
 	$ss_max_mb    = max( $ss_max_mb, $ss_i['size'] );
 }
 
+$ss_photo = safetrade_add_media( 'kitchen.jpg', base64_decode( '__KITCHEN_B64__' ), 'Rinsing tomatoes under running water' );
+$ss_skills = array(
+    1 => 'Set up a clean work area and keep raw food away from cooked food.',
+    2 => 'Check cooking temperatures and know when to chill leftovers.',
+    3 => 'Choose safe water and check ingredients before you buy.',
+    4 => 'Protect food on display and prepare for an inspection.',
+);
 $ss_cards = '';
 foreach ( $ss_modules as $ss_n => $ss_m ) {
-	$ss_poster = file_exists( st_media_path( 'safe-trade-module' . $ss_n . '-poster.jpg' ) ) ? '<img src="' . esc_url( st_media_url( 'safe-trade-module' . $ss_n . '-poster.jpg' ) ) . '" alt="" loading="lazy" width="427" height="240">' : '';
-	$ss_len    = $ss_media[ $ss_n ]['length'] ? round( $ss_media[ $ss_n ]['length'] / 60, 1 ) . ' min video' : 'Video';
-	$ss_cards .= '<a class="st-card" href="' . esc_url( get_permalink( $ss_built[ $ss_n ]['lesson'] ) ) . '">' . $ss_poster . '<span class="st-card__body"><span class="st-card__num">Module ' . $ss_n . '</span><span class="st-card__title">' . esc_html( preg_replace( '/^Module \d+: /', '', $ss_m['topic'][0] ) ) . '</span><span class="st-card__meta">' . esc_html( $ss_len ) . ' | worksheet | quiz | assignment</span></span></a>';
+    $ss_cards .= '<a class="st-card" href="' . esc_url( get_permalink( $ss_built[ $ss_n ]['lesson'] ) ) . '">'
+        . '<span class="st-card__num">Module 0' . (int) $ss_n . '</span>'
+        . '<span class="st-card__title">' . esc_html( preg_replace( '/^Module [0-9]+: /', '', $ss_m['topic'][0] ) ) . '</span>'
+        . '<span class="st-card__desc">' . esc_html( $ss_skills[ $ss_n ] ) . '</span>'
+        . '<span class="st-card__meta">30 min <span aria-hidden="true">&#8594;</span></span></a>';
 }
-
 $ss_home_content =
-	$ss_html( '<section class="st-hero"><div class="st-hero__text"><p class="st-eyebrow">SAFE TRADE learning platform</p><h1 class="st-hero__title">Practical food safety training, made for your phone</h1><p class="st-hero__lead">Meno Safe &amp; Sustainable Foods helps small food businesses in Namibia trade safely. Watch a short captioned video, read the lesson, try the worksheet in your own kitchen and check what you know.</p><p class="st-actions"><a class="st-btn" href="' . esc_url( $ss_course_url ) . '">Start learning</a> <a class="st-btn st-btn--ghost" href="' . esc_url( $ss_dashboard_url ) . '">Resume where you left off</a></p></div>' . ( $ss_logo_white_url ? '<div class="st-hero__mark"><img src="' . esc_url( $ss_logo_white_url ) . '" alt="Meno Safe and Sustainable Foods" width="300"></div>' : '' ) . '</section>' )
-	. $ss_html( '<h2 class="st-h2">Four modules, one practical course</h2><p class="st-subtitle">Based on the World Health Organization&#8217;s Five Keys to Safer Food. Each module takes about 30 minutes.</p><div class="st-cards">' . $ss_cards . '</div>' )
+    $ss_html( '<section class="st-hero"><div class="st-hero__text"><p class="st-eyebrow">Meno &nbsp; / &nbsp; SAFE TRADE</p>'
+        . '<h1 class="st-hero__title">Food safety for your business</h1>'
+        . '<p class="st-hero__lead">From washing produce to serving customers, practise safe food handling in your own kitchen. A short course for small food businesses in Namibia.</p>'
+        . '<div class="st-actions"><a class="st-btn" href="' . esc_url( $ss_course_url ) . '">Start course &nbsp; &#8594;</a>'
+        . '<a class="st-btn st-btn--ghost" href="' . esc_url( $ss_dashboard_url ) . '">My dashboard</a></div></div>'
+        . ( $ss_photo ? '<img class="st-photo" src="' . esc_url( wp_get_attachment_url( $ss_photo ) ) . '" alt="A cook rinses tomatoes under running water" width="900" height="900" fetchpriority="high">' : '' ) . '</section>' )
+    . $ss_html( '<h2 class="st-h2">Your four modules</h2><p class="st-subtitle">Allow about 30 minutes each for the video, worksheet, quiz and assignment. The course covers the World Health Organization&#8217;s Five Keys to Safer Food.</p><div class="st-cards">' . $ss_cards . '</div>' )
 	. $ss_html( '<section class="st-features"><h2 class="st-h2">Built for phones and slow data</h2><div class="st-feature-grid">'
 		. '<div class="st-feature"><span class="st-feature__icon" aria-hidden="true">&#9654;</span><h3>Small videos</h3><p>Each lesson video is ' . esc_html( number_format( ceil( $ss_max_mb / 100000 ) / 10, 1 ) ) . ' MB or less and only loads when you press play.</p></div>'
 		. '<div class="st-feature"><span class="st-feature__icon" aria-hidden="true">CC</span><h3>Captions and transcripts</h3><p>Follow without sound in a busy kitchen, or read the transcript instead of watching.</p></div>'
 		. '<div class="st-feature"><span class="st-feature__icon" aria-hidden="true">&#8595;</span><h3>Save for offline</h3><p>Download videos and worksheets once on WiFi and use them anywhere.</p></div>'
 		. '<div class="st-feature"><span class="st-feature__icon" aria-hidden="true">&#10003;</span><h3>Pick up where you left off</h3><p>Your progress is saved after every lesson, quiz and assignment.</p></div>'
 		. '</div></section>' )
-	. $ss_html( '<section class="st-staff-teaser"><div><h2 class="st-h2">For Meno staff</h2><p>A staff area shows enrolment, progress, time spent per module, quiz scores, assignment submissions and completion rates, with a one click spreadsheet export. Staff can enrol learners, mark assignments and watch short training videos.</p></div><p><a class="st-btn" href="' . esc_url( home_url( '/staff-area/' ) ) . '">Open the staff area</a></p></section>' )
+	. $ss_html( '<section class="st-staff-teaser"><div><h2 class="st-h2">For Meno staff</h2><p>Enrol learners, review assignments and see who needs support. Download a spreadsheet of progress, quiz scores and time spent on each module.</p></div><p><a class="st-btn" href="' . esc_url( home_url( '/staff-area/' ) ) . '">Open the staff area</a></p></section>' )
 	. $ss_html( '<p class="st-demo-note">This is a concept demo. The lessons are sample content written from the WHO Five Keys to Safer Food, and the learners are fictional demo accounts. <a href="' . esc_url( home_url( '/demo-guide/' ) ) . '">See how this demo covers the SAFE TRADE brief</a>.</p>' );
 
 $ss_about_content = $ss_html(
@@ -403,7 +416,7 @@ $ss_rows = array(
 	array( 'Sample lesson', 'Module 1 is a complete lesson: captioned video with a WebVTT caption track, transcript, written lesson, worksheet, quiz and assignment upload. Video size and length are shown so data use can be checked on a phone with Meno.', array( 'Module 1 lesson' => get_permalink( $ss_built[1]['lesson'] ) ) ),
 	array( 'Four modules uploaded', 'All four modules have a video with captions, a downloadable worksheet PDF, a five question quiz and an assignment that learners upload from their phone.', array( 'Course curriculum' => $ss_course_url ) ),
 	array( 'Progress reporting', 'Staff area with enrolment, completion rates, time spent per module, quiz scores and assignment submissions, plus a spreadsheet (CSV) export. Visible to administrators and to a Platform staff role.', array( 'Staff area' => home_url( '/staff-area/' ) ) ),
-	array( 'Testing and fixes', 'Tested on desktop and on a phone sized screen over a throttled 3G connection: page loads, video playback, a quiz and an assignment upload. Results are in the handover pack.', array() ),
+	array( 'Testing and fixes', 'Before handover, check page loading, video playback, quiz submission and assignment upload on desktop and on a phone over a throttled 3G connection. Record the results and any fixes.', array() ),
 	array( 'Handover', 'Administrator access, a course materials export (ZIP with lessons, quizzes, worksheets, videos and captions) for STREAMING, staff training videos, a short written guide and a list of hosting and licence renewal costs.', array( 'Staff training' => home_url( '/staff-training/' ) ) ),
 );
 $ss_table = '<div class="st-scroll"><table class="st-table st-table--brief"><thead><tr><th>What the brief asks for</th><th>Where to see it in this demo</th></tr></thead><tbody>';
@@ -417,10 +430,14 @@ foreach ( $ss_rows as $ss_r ) {
 $ss_table .= '</tbody></table></div>';
 
 $ss_guide_content = $ss_html(
-	'<div class="st-prose"><h2>How this demo covers the SAFE TRADE brief</h2><p>Each deliverable in Meno&#8217;s call, and where to see it working.</p>' . $ss_table
+	'<div class="st-prose"><h2>Explore SAFE TRADE</h2><p>Follow a lesson from the kitchen to the staff report. All learner records in this demo are fictional.</p>'
+    . '<ol class="st-tour"><li><a href="' . esc_url( get_permalink( $ss_built[1]['lesson'] ) ) . '">Open the first lesson</a><br>Play the captioned video or read the transcript, then download the worksheet.</li>'
+    . '<li><a href="' . esc_url( home_url( '/staff-area/#st-learners' ) ) . '">Find a learner</a><br>Search for Selma and compare her progress, time and quiz scores.</li>'
+    . '<li><a href="' . esc_url( home_url( '/staff-area/#st-assignments' ) ) . '">Review the work</a><br>Open an assignment, look at the feedback form and use Exports to download the report.</li></ol>'
+    . '<h3>SAFE TRADE brief</h3>' . $ss_table
 	. '<h3>Extras included</h3><ul><li>Assignment uploads and marking with feedback, built with free code (no paid add on).</li><li>Time spent per module, counted only while a lesson or quiz is open and in use.</li><li>A Platform staff role, so Meno staff can see reports, mark work and enrol learners without full administrator rights.</li><li>Course materials export (ZIP) for STREAMING and for backup.</li><li>Captions burned into every video plus a separate WebVTT caption track, and a full transcript under each video.</li><li>Data use shown next to every video, videos load only on play, and a Save for offline link.</li><li>Five short staff training videos.</li></ul>'
-	. '<h3>Try it</h3><table class="st-table"><thead><tr><th>Role</th><th>Username</th><th>Password</th></tr></thead><tbody><tr><td>Administrator</td><td>admin</td><td>password</td></tr><tr><td>Platform staff (Meno)</td><td>staff</td><td>SafeTrade2026!</td></tr><tr><td>Learner, halfway</td><td>selma</td><td>SafeServe2026!</td></tr><tr><td>Learner, just started</td><td>petrus</td><td>SafeServe2026!</td></tr></tbody></table>'
-	. '<p class="st-small">You are logged in as admin when the demo opens. Log out from the top right to try another role. Everything resets when the page is reloaded.</p></div>'
+	. '<h3>Try another role</h3><div class="st-scroll"><table class="st-table"><thead><tr><th>Role</th><th>Username</th><th>Password</th></tr></thead><tbody><tr><td>Administrator</td><td>admin</td><td>password</td></tr><tr><td>Platform staff (Meno)</td><td>staff</td><td>SafeTrade2026!</td></tr><tr><td>Learner, halfway</td><td>selma</td><td>SafeServe2026!</td></tr><tr><td>Learner, just started</td><td>petrus</td><td>SafeServe2026!</td></tr></tbody></table></div>'
+	. '<p class="st-small">You are logged in as admin when the demo opens. Log out from the top right to try another role. Use these sample passwords only in this demo.</p></div>'
 );
 
 $ss_pages = array(

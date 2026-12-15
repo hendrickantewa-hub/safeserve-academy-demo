@@ -1,23 +1,28 @@
 
 import base64, json, io, os, sys, hashlib
 from PIL import Image
-B = '/workspace/applications/meno-foods-safe-trade/_build_final'
-D = '/workspace/applications/meno-foods-safe-trade/wp-demo'
+from pathlib import Path
+from functools import partial
+open_text = partial(open, encoding='utf-8')
+B = str(Path(__file__).resolve().parent)
+D = str(Path(B).parent)
 def php_sq(s): return s.replace('\\', '\\\\').replace("'", "\\'")
 def png_b64(path, w):
     im = Image.open(path); im = im.resize((w, round(w * im.height / im.width)), Image.LANCZOS)
     im = im.quantize(colors=48, method=Image.Quantize.FASTOCTREE)
     buf = io.BytesIO(); im.save(buf, 'PNG', optimize=True); return base64.b64encode(buf.getvalue()).decode()
-head = open(B + '/setup_head.php.part').read(); helpers = open(B + '/helpers.php.part').read(); body = open(B + '/setup_body.php.part').read()
-scripts = json.dumps(json.load(open(B + '/video_scripts.json')), ensure_ascii=False)
+head = open_text(B + '/setup_head.php.part').read(); helpers = open_text(B + '/helpers.php.part').read(); body = open_text(B + '/setup_body.php.part').read()
+scripts = json.dumps(json.load(open_text(B + '/video_scripts.json')), ensure_ascii=False)
+body = body.replace('__KITCHEN_B64__', base64.b64encode((Path(B) / 'assets/kitchen.jpg').read_bytes()).decode())
 body = body.replace('__LOGO_GREEN_B64__', png_b64(B + '/assets/meno-logo-green.png', 360)).replace('__LOGO_WHITE_B64__', png_b64(B + '/assets/meno-logo-white.png', 360))
-body = body.replace('__VIDEO_SCRIPTS_JSON__', php_sq(scripts)).replace('__SITE_CSS__', php_sq(open(B + '/site.css').read())).replace('__STAFF_CSS__', php_sq(open(B + '/staff.css').read()))
+report = open_text(B + '/report.css').read()
+body = body.replace('__VIDEO_SCRIPTS_JSON__', php_sq(scripts)).replace('__SITE_CSS__', php_sq(open_text(B + '/site.css').read() + '\n' + report)).replace('__STAFF_CSS__', php_sq(open_text(B + '/staff.css').read() + '\n' + report))
 body = body.replace("$ss_astra['body-font-family']               = \"'Poppins', sans-serif\";\n", '')
 tutor_colors = "\n$ss_topt = (array) get_option( 'tutor_option', array() );\n$ss_topt['color_preset_type'] = 'custom';\n$ss_topt['tutor_primary_color'] = '#1f5c36';\n$ss_topt['tutor_primary_hover_color'] = '#174a2b';\nupdate_option( 'tutor_option', $ss_topt );\n"
 body = body.replace("wp_update_custom_css_post( $ss_css );", "wp_update_custom_css_post( $ss_css );" + tutor_colors)
 setup = head + '/* -------------------------------------------------------------------------\n * 1. Helpers\n * ---------------------------------------------------------------------- */\n\n' + helpers + body
-open(D + '/setup.php', 'w').write(setup)
-mu = open(D + '/mu-plugin/safe-trade-tools.php').read()
+open_text(D + '/setup.php', 'w', newline='\n').write(setup)
+mu = open_text(D + '/mu-plugin/safe-trade-tools.php').read()
 media = sorted(os.listdir(D + '/media'))
 def blueprint(base):
     steps = [
@@ -44,7 +49,7 @@ def blueprint(base):
             'landingPage': '/', 'preferredVersions': {'php': '8.3', 'wp': 'latest'}, 'features': {'networking': True}, 'steps': steps}
 mode = sys.argv[1] if len(sys.argv) > 1 else 'local'
 if mode == 'local':
-    json.dump(blueprint('http://127.0.0.1:8099/media'), open(D + '/blueprint.local.json', 'w'), ensure_ascii=False, indent=1)
+    json.dump(blueprint('http://127.0.0.1:8099/media'), open_text(D + '/blueprint.local.json', 'w', newline='\n'), ensure_ascii=False, indent=1)
 repo_base = 'https://raw.githubusercontent.com/hendrickantewa-hub/safeserve-academy-demo/main/media'
-json.dump(blueprint(repo_base), open(D + '/blueprint.json', 'w'), ensure_ascii=False, indent=1)
+json.dump(blueprint(repo_base), open_text(D + '/blueprint.json', 'w', newline='\n'), ensure_ascii=False, indent=1)
 print('setup.php', len(setup), 'blueprint.json', os.path.getsize(D + '/blueprint.json'), 'media files', media)
