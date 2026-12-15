@@ -1,0 +1,607 @@
+
+/* -------------------------------------------------------------------------
+ * 2. Site settings
+ * ---------------------------------------------------------------------- */
+
+update_option( 'blogname', 'SAFE TRADE' );
+update_option( 'blogdescription', 'Food safety training by Meno Safe & Sustainable Foods' );
+update_option( 'timezone_string', 'Africa/Windhoek' );
+update_option( 'date_format', 'j F Y' );
+update_option( 'time_format', 'H:i' );
+update_option( 'start_of_week', 1 );
+update_option( 'users_can_register', 1 );
+update_option( 'default_role', 'subscriber' );
+update_option( 'default_comment_status', 'closed' );
+
+foreach ( array( 'hello-world' => 'post', 'sample-page' => 'page' ) as $slug => $type ) {
+	$p = get_page_by_path( $slug, OBJECT, $type );
+	if ( $p ) {
+		wp_delete_post( $p->ID, true );
+	}
+}
+$ss_privacy = get_post( (int) get_option( 'wp_page_for_privacy_policy' ) );
+if ( $ss_privacy && 'draft' === $ss_privacy->post_status ) {
+	wp_delete_post( $ss_privacy->ID, true );
+	update_option( 'wp_page_for_privacy_policy', 0 );
+}
+
+wp_update_user( array( 'ID' => $ss_admin_id, 'first_name' => 'SAFE TRADE', 'last_name' => 'Team', 'display_name' => 'SAFE TRADE Team', 'nickname' => 'SAFE TRADE Team' ) );
+update_user_meta( $ss_admin_id, '_tutor_profile_job_title', 'Course team' );
+
+/* -------------------------------------------------------------------------
+ * 3. Brand assets and media
+ * ---------------------------------------------------------------------- */
+
+// Meno logo, cropped and cleaned from Meno's SAFE TRADE call for applications (flyer).
+$ss_logo_green = safetrade_add_media( 'meno-logo-green.png', base64_decode( '__LOGO_GREEN_B64__' ), 'Meno Safe and Sustainable Foods logo' );
+$ss_logo_white = safetrade_add_media( 'meno-logo-white.png', base64_decode( '__LOGO_WHITE_B64__' ), 'Meno Safe and Sustainable Foods logo (white)' );
+if ( $ss_logo_green ) {
+	set_theme_mod( 'custom_logo', $ss_logo_green );
+	update_option( 'site_logo', $ss_logo_green );
+}
+$ss_logo_white_url = $ss_logo_white ? wp_get_attachment_url( $ss_logo_white ) : '';
+
+// Register the lesson videos the blueprint placed in uploads/safe-trade-media/.
+$ss_media = array();
+for ( $ss_m = 1; $ss_m <= 4; $ss_m++ ) {
+	$ss_file = st_media_path( 'safe-trade-module' . $ss_m . '.mp4' );
+	$ss_info = array( 'exists' => file_exists( $ss_file ), 'size' => 0, 'length' => 0, 'id' => 0 );
+	if ( $ss_info['exists'] ) {
+		$ss_info['size'] = filesize( $ss_file );
+		$ss_aid          = wp_insert_attachment( array( 'post_title' => 'SAFE TRADE Module ' . $ss_m . ' lesson video', 'post_mime_type' => 'video/mp4', 'post_status' => 'inherit' ), $ss_file, 0, true );
+		if ( ! is_wp_error( $ss_aid ) ) {
+			$ss_meta = wp_generate_attachment_metadata( $ss_aid, $ss_file );
+			wp_update_attachment_metadata( $ss_aid, $ss_meta );
+			$ss_info['id']     = (int) $ss_aid;
+			$ss_info['length'] = (int) ( $ss_meta['length'] ?? 0 );
+		}
+	}
+	$ss_media[ $ss_m ] = $ss_info;
+}
+
+/* -------------------------------------------------------------------------
+ * 4. Worksheets (one page A4 PDFs built without libraries)
+ * ---------------------------------------------------------------------- */
+
+/**
+ * Worksheet layout. $blocks: array of
+ *   array( 'checks', heading, items )
+ *   array( 'table', heading, columns (label => width), rows )
+ *   array( 'lines', heading, count )
+ */
+function safetrade_worksheet( $module_label, $title, $intro, array $blocks ) {
+	$ops   = array(
+		array( 'fill', 0, 772, 595, 70, 0.09, 0.29, 0.17 ),
+		array( 'text', 50, 816, 9, true, 'SAFE TRADE  |  Meno Safe & Sustainable Foods', true ),
+		array( 'text', 50, 792, 19, true, $title, true ),
+		array( 'text', 470, 816, 9, false, $module_label, true ),
+		array( 'text', 50, 748, 10, false, $intro ),
+		array( 'text', 50, 722, 10, true, 'Business name' ),
+		array( 'line', 130, 720, 330, 720 ),
+		array( 'text', 345, 722, 10, true, 'Name' ),
+		array( 'line', 380, 720, 545, 720 ),
+	);
+	$y     = 690;
+	foreach ( $blocks as $blk ) {
+		$ops[] = array( 'fill', 50, $y - 4, 495, 18, 0.89, 0.94, 0.86 );
+		$ops[] = array( 'text', 56, $y, 11, true, $blk[1] );
+		$y    -= 26;
+		if ( 'checks' === $blk[0] ) {
+			foreach ( $blk[2] as $item ) {
+				$ops[] = array( 'box', 52, $y - 2, 10, 10 );
+				$ops[] = array( 'text', 70, $y, 9.5, false, $item );
+				$y    -= 20;
+			}
+		} elseif ( 'table' === $blk[0] ) {
+			$x = 50;
+			foreach ( $blk[2] as $label => $w ) {
+				$ops[] = array( 'text', $x + 3, $y, 8.5, true, $label );
+				$x    += $w;
+			}
+			$y -= 6;
+			for ( $r = 0; $r <= $blk[3]; $r++ ) {
+				$ops[] = array( 'line', 50, $y - $r * 20, 545, $y - $r * 20 );
+			}
+			$x = 50;
+			foreach ( $blk[2] as $w ) {
+				$ops[] = array( 'line', $x, $y, $x, $y - $blk[3] * 20 );
+				$x    += $w;
+			}
+			$ops[] = array( 'line', 545, $y, 545, $y - $blk[3] * 20 );
+			$y    -= $blk[3] * 20 + 22;
+		} else {
+			for ( $i = 1; $i <= $blk[2]; $i++ ) {
+				$ops[] = array( 'line', 50, $y - ( $i - 1 ) * 22, 545, $y - ( $i - 1 ) * 22 );
+			}
+			$y -= $blk[2] * 22 + 8;
+		}
+		$y -= 6;
+	}
+	$ops[] = array( 'line', 50, 84, 545, 84 );
+	$ops[] = array( 'text', 50, 70, 8, false, 'General guidance based on the WHO Five Keys to Safer Food. Always follow the current rules of your local authority.' );
+	$ops[] = array( 'text', 50, 57, 8, false, 'Concept demo prepared by Cantex Digital Marketing Solutions for Meno' . "\u{2019}" . 's SAFE TRADE application.' );
+	$GLOBALS['st_pdf_title'] = 'SAFE TRADE ' . $title;
+	return safetrade_build_pdf( $ops );
+}
+
+$ss_ws = array();
+$ss_ws[1] = array( 'Daily kitchen hygiene check', 'safe-trade-m1-daily-kitchen-hygiene-check.pdf', safetrade_worksheet( 'Module 1 worksheet', 'Daily kitchen hygiene check', 'Use this for one full working day. Tick each item when it is true for today.', array(
+	array( 'checks', 'Keep clean', array(
+		'Everyone washed hands with soap and clean water before starting work.',
+		'Hands were washed again after the toilet, raw meat, rubbish and handling money.',
+		'Work surfaces, chopping boards and knives were cleaned and sanitised.',
+		'Bins were covered and emptied, and no pests or droppings were seen.',
+		'Clean towels or paper were used to dry hands and equipment.',
+	) ),
+	array( 'checks', 'Separate raw and cooked', array(
+		'Raw meat, poultry and fish were kept apart from ready to eat food.',
+		'Separate boards and knives were used for raw food, or washed between uses.',
+		'Raw meat was stored covered on the bottom shelf of the fridge.',
+	) ),
+	array( 'lines', 'The two hardest items today, and one change for each', 4 ),
+	array( 'lines', 'Checked by and time', 1 ),
+) ) );
+$ss_ws[2] = array( 'Temperature log', 'safe-trade-m2-temperature-log.pdf', safetrade_worksheet( 'Module 2 worksheet', 'Temperature log', 'Record readings twice a day for five working days. Cold food at 5' . "\u{00B0}" . 'C or below; hot food for serving above 60' . "\u{00B0}" . 'C.', array(
+	array( 'table', 'Readings', array( 'Day' => 60, 'Fridge AM' => 70, 'Fridge PM' => 70, 'Freezer AM' => 70, 'Hot food' => 70, 'Initials' => 55, 'Action if out of range' => 100 ), 6 ),
+	array( 'checks', 'Every day', array(
+		'Cooked food did not stand at room temperature for more than 2 hours.',
+		'Frozen food was thawed in the fridge, not on the counter.',
+		'Leftovers were reheated until piping hot all the way through.',
+		'Chilled food was carried in a cooler box with ice packs, out of the sun.',
+	) ),
+	array( 'lines', 'Any reading out of range: what we did', 3 ),
+) ) );
+$ss_ws[3] = array( 'Supplier and delivery check', 'safe-trade-m3-supplier-and-delivery-check.pdf', safetrade_worksheet( 'Module 3 worksheet', 'Supplier and delivery check', 'Fill in one line for each delivery or purchase. Reject anything that fails a check.', array(
+	array( 'table', 'Deliveries', array( 'Date' => 55, 'Supplier' => 95, 'Items' => 110, 'Cold or frozen OK' => 75, 'Pack OK' => 50, 'Date OK' => 50, 'Accepted' => 60 ), 7 ),
+	array( 'checks', 'Water and ingredients', array(
+		'Water used for cooking, drinks, ice and washing food was safe or treated.',
+		'Fruit and vegetables eaten raw were washed in safe water.',
+		'Milk and dairy used were pasteurised.',
+		'No food past its expiry or use by date was used.',
+	) ),
+	array( 'lines', 'Supplier problems and what we did', 3 ),
+) ) );
+$ss_ws[4] = array( 'Inspection readiness checklist', 'safe-trade-m4-inspection-readiness-checklist.pdf', safetrade_worksheet( 'Module 4 worksheet', 'Inspection readiness checklist', 'Work through this list with your team. Keep it with your records.', array(
+	array( 'checks', 'People and display', array(
+		'Staff with vomiting, diarrhoea, fever or an infected wound stay away from food.',
+		'Food on display is covered and protected from dust, flies and hands.',
+		'Tongs or clean utensils are used to serve.',
+		'Staff can tell customers what is in each dish, including common allergens.',
+	) ),
+	array( 'checks', 'Records in one place', array(
+		'Permits and rules for our trading place checked with the local authority.',
+		'Hygiene checks, temperature logs and delivery checks kept together.',
+		'A complaints record is kept, with the action taken for each complaint.',
+		'Certificates of training kept ready to show an inspector.',
+	) ),
+	array( 'lines', 'Our two most important actions this month', 3 ),
+) ) );
+foreach ( $ss_ws as $ss_k => $ss_w ) {
+	$ss_ws[ $ss_k ]['id']  = safetrade_add_media( $ss_w[1], $ss_w[2], $ss_w[0] . ' worksheet' );
+	$ss_ws[ $ss_k ]['url'] = $ss_ws[ $ss_k ]['id'] ? wp_get_attachment_url( $ss_ws[ $ss_k ]['id'] ) : '';
+}
+
+/* -------------------------------------------------------------------------
+ * 5. Course
+ * ---------------------------------------------------------------------- */
+
+$ss_cover_id = 0;
+if ( file_exists( st_media_path( 'safe-trade-module1-poster.jpg' ) ) ) {
+	$ss_cover_id = safetrade_add_media( 'safe-trade-course-cover.jpg', file_get_contents( st_media_path( 'safe-trade-module1-poster.jpg' ) ), 'SAFE TRADE course cover' );
+}
+
+$ss_cat = wp_insert_term( 'Food safety', 'course-category' );
+$ss_cat = is_wp_error( $ss_cat ) ? 0 : (int) $ss_cat['term_id'];
+
+$ss_course_id = safetrade_insert(
+	array(
+		'post_type'    => tutor()->course_post_type,
+		'post_status'  => 'publish',
+		'post_author'  => $ss_admin_id,
+		'post_title'   => 'SAFE TRADE: Practical food safety for small food businesses',
+		'post_name'    => 'safe-trade-food-safety',
+		'post_excerpt' => 'Four short modules on safe food handling for small food businesses in Namibia, made for phones: video with captions, a written lesson, a worksheet, a quiz and a practical assignment in every module.',
+		'post_content' => '<p>SAFE TRADE helps small food businesses in Namibia access practical food safety training on their phones. Each module has a short captioned video, a written lesson you can read offline, a printable worksheet, a quick quiz and a practical assignment you upload from your phone.</p>'
+			. '<p>Your progress is saved as you go, so you can stop and pick up where you left off at any time from <strong>My learning</strong>.</p>'
+			. '<p class="st-sample-note"><strong>About this content:</strong> the lessons in this concept demo are sample content written by Cantex Digital Marketing Solutions from the World Health Organization&#8217;s <em>Five Keys to Safer Food</em>. On the live platform they are replaced by Meno&#8217;s own approved recordings and materials. Always follow the current rules of your local authority.</p>',
+	)
+);
+update_option( 'safetrade_course_id', $ss_course_id );
+update_post_meta( $ss_course_id, '_tutor_course_price_type', 'free' );
+update_post_meta( $ss_course_id, '_tutor_course_level', 'beginner' );
+update_post_meta( $ss_course_id, '_tutor_is_public_course', 'no' );
+update_post_meta( $ss_course_id, '_tutor_enable_qa', 'yes' );
+update_post_meta( $ss_course_id, '_course_duration', array( 'hours' => '2', 'minutes' => '30' ) );
+update_post_meta( $ss_course_id, '_tutor_course_benefits', "Keep hands, surfaces and tools clean\nKeep raw and cooked food apart\nCook food thoroughly and keep it at safe temperatures\nUse safe water and safe ingredients, and check deliveries\nServe customers safely and be ready for an inspection" );
+update_post_meta( $ss_course_id, '_tutor_course_requirements', "A phone, tablet or computer with internet access\nAccess to the kitchen, stall or workspace where you prepare food" );
+update_post_meta( $ss_course_id, '_tutor_course_target_audience', "Owners and staff of small food businesses in Namibia taking part in SAFE TRADE" );
+update_post_meta( $ss_course_id, '_tutor_course_material_includes', "Four captioned videos with transcripts\nFour printable worksheets\nFour quizzes\nFour practical assignments you upload from your phone" );
+update_post_meta( $ss_course_id, '_tutor_course_settings', array( 'maximum_students' => 0, 'enable_content_drip' => 0 ) );
+if ( $ss_cat ) {
+	wp_set_object_terms( $ss_course_id, array( $ss_cat ), 'course-category' );
+}
+if ( $ss_cover_id ) {
+	set_post_thumbnail( $ss_course_id, $ss_cover_id );
+}
+if ( ! in_array( (string) $ss_course_id, get_user_meta( $ss_admin_id, '_tutor_instructor_course_id' ), true ) ) {
+	add_user_meta( $ss_admin_id, '_tutor_instructor_course_id', $ss_course_id );
+}
+
+$ss_topic = function ( $title, $summary, $order ) use ( $ss_course_id, $ss_admin_id ) {
+	return safetrade_insert( array( 'post_type' => tutor()->topics_post_type, 'post_status' => 'publish', 'post_author' => $ss_admin_id, 'post_title' => $title, 'post_content' => $summary, 'post_parent' => $ss_course_id, 'menu_order' => $order ) );
+};
+$ss_lesson = function ( $topic_id, $title, $slug, $content, $order ) use ( $ss_admin_id ) {
+	$id = safetrade_insert( array( 'post_type' => tutor()->lesson_post_type, 'post_status' => 'publish', 'post_author' => $ss_admin_id, 'post_title' => $title, 'post_name' => $slug, 'post_content' => $content, 'post_parent' => $topic_id, 'menu_order' => $order ) );
+	update_post_meta( $id, '_is_preview', 0 );
+	return $id;
+};
+
+/** Video block with captions, poster, data size and a transcript. */
+$ss_video_block = function ( $n, $title, array $transcript ) use ( $ss_media ) {
+	$info = $ss_media[ $n ];
+	if ( ! $info['exists'] ) {
+		return '<div class="st-video-missing"><p><strong>Video:</strong> ' . esc_html( $title ) . '. The video file is not on this copy of the site. Read the transcript below.</p></div>';
+	}
+	$len   = $info['length'] ? sprintf( '%d min %02d s', floor( $info['length'] / 60 ), $info['length'] % 60 ) : '';
+	$size  = number_format( $info['size'] / 1000000, 1 ) . ' MB';
+	$html  = '<figure class="st-video">';
+	$html .= '<video controls preload="none" playsinline poster="' . esc_url( st_media_url( 'safe-trade-module' . $n . '-poster.jpg' ) ) . '">';
+	$html .= '<source src="' . esc_url( st_media_url( 'safe-trade-module' . $n . '.mp4' ) ) . '" type="video/mp4">';
+	$html .= '<track kind="captions" srclang="en" label="English" src="' . esc_url( st_media_url( 'safe-trade-module' . $n . '.vtt' ) ) . '">';
+	$html .= '</video>';
+	$html .= '<figcaption><span class="st-chip">Captions built in</span> <span class="st-chip">' . esc_html( $len ) . '</span> <span class="st-chip">' . esc_html( $size ) . ' of data</span> <a class="st-chip st-chip--link" href="' . esc_url( st_media_url( 'safe-trade-module' . $n . '.mp4' ) ) . '" download>Save video for offline</a></figcaption>';
+	$html .= '</figure>';
+	$html .= '<details class="st-transcript"><summary>Read the video transcript</summary><p>' . esc_html( implode( ' ', $transcript ) ) . '</p></details>';
+	return $html;
+};
+
+$ss_ws_block = function ( $n ) use ( $ss_ws ) {
+	if ( ! $ss_ws[ $n ]['url'] ) {
+		return '';
+	}
+	return '<div class="st-worksheet"><p><strong>Worksheet: ' . esc_html( $ss_ws[ $n ][0] ) . '</strong><br>One printable page (PDF, ' . esc_html( size_format( strlen( $ss_ws[ $n ][2] ), 0 ) ) . '). Print it, or copy it into a notebook.</p><p><a class="st-btn" href="' . esc_url( $ss_ws[ $n ]['url'] ) . '" download>Download the worksheet</a></p></div>';
+};
+
+$ss_sample_note = '<p class="st-sample-note">Sample lesson written for this concept demo from the WHO <em>Five Keys to Safer Food</em>. Meno&#8217;s approved recordings and materials replace it on the live platform.</p>';
+
+$ss_scripts = json_decode( '__VIDEO_SCRIPTS_JSON__', true );
+$ss_transcript = function ( $n ) use ( $ss_scripts ) {
+	$out = array();
+	foreach ( $ss_scripts['modules'][ $n - 1 ]['scenes'] as $sc ) {
+		$out = array_merge( $out, $sc['say'] );
+	}
+	return $out;
+};
+
+$ss_modules = array(
+	1 => array(
+		'topic'   => array( 'Module 1: Keep it clean', 'Clean hands, clean surfaces, and raw and cooked food kept apart. Keys 1 and 2 of the WHO Five Keys to Safer Food.' ),
+		'lesson'  => array( 'Keep it clean: hands, surfaces and separating food', 'keep-it-clean' ),
+		'video'   => 'Keep it clean',
+		'body'    => '<h3>Key 1: Keep clean</h3><ul><li>Wash your hands with soap and clean water before you handle food, and often while you work.</li><li>Wash them again after the toilet, after touching raw meat, after taking out rubbish and after handling money.</li><li>Scrub every part: palms, backs, between the fingers and under the nails. Dry them on a clean towel.</li><li>Clean and sanitise every surface and tool that touches food.</li><li>Keep insects, pests and other animals away from food and from your work area.</li></ul><h3>Key 2: Separate raw and cooked</h3><ul><li>Raw meat, poultry and seafood can carry germs that spread to other food.</li><li>Use a separate board and knife for raw food, or wash and sanitise them before you prepare ready to eat food.</li><li>Store raw meat in a covered container on the bottom shelf of the fridge, so juices cannot drip onto other food.</li></ul>',
+		'assign'  => array( 'Module 1 assignment: Your kitchen hygiene check', 'module-1-assignment-kitchen-hygiene-check', '<p>Put Module 1 into practice in your own kitchen, stall or workspace.</p><h3>What to do</h3><ol><li>Use the <strong>Daily kitchen hygiene check</strong> worksheet for one full working day.</li><li>Pick the two items you found hardest to tick, and make one practical change for each. For example, a separate board for raw meat, or a soap and towel station by the door.</li><li>Take a photo of your completed worksheet and of each change. Do not include customers&#8217; or staff faces.</li><li>Upload your photos or a PDF below, with a short note: what did you change, and why?</li></ol><h3>How it is marked</h3><ul><li>Completed worksheet: 4 marks</li><li>Two practical changes with photos: 4 marks</li><li>Short note: 2 marks</li></ul><p>Total 10 marks. You pass with 6 marks or more.</p>' ),
+		'quiz'    => array(
+			array( 'multiple_choice', 'When must food handlers wash their hands?', 'Wash before handling food and every time hands may have picked up germs, such as after the toilet, raw meat, rubbish or money.', array( 'Only at the start of the working day', 'Before handling food, and after the toilet, raw meat, rubbish or money', 'Only when they look dirty', 'Only after serving customers' ), 1 ),
+			array( 'true_false', 'Raw meat should be stored on the bottom shelf of the fridge, below ready to eat food.', 'True. On the bottom shelf, juices from raw meat cannot drip onto food that will not be cooked again.', array( 'True', 'False' ), 0 ),
+			array( 'multiple_choice', 'Which parts of the hands need scrubbing?', 'All of them: palms, backs, between the fingers and under the nails.', array( 'Only the palms', 'Only the fingertips', 'Palms, backs, between the fingers and under the nails', 'Only the parts that touched food' ), 2 ),
+			array( 'multiple_choice', 'What is the best way to keep pests away from food?', 'Keep food covered, keep the work area clean and bins covered, and keep animals out.', array( 'Leave food uncovered so it cools faster', 'Keep food covered, the work area clean and bins covered', 'Spray insect spray over the food', 'Keep a pet in the kitchen' ), 1 ),
+			array( 'true_false', 'A chopping board used for raw chicken is safe for salad if you wipe it with a dry cloth.', 'False. Wash and sanitise the board first, or use a separate board for ready to eat food.', array( 'True', 'False' ), 1 ),
+		),
+	),
+	2 => array(
+		'topic'   => array( 'Module 2: Cook it, keep it safe', 'Cook food thoroughly and keep it out of the danger zone. Keys 3 and 4 of the WHO Five Keys to Safer Food.' ),
+		'lesson'  => array( 'Cook it, keep it safe: cooking and safe temperatures', 'cook-it-keep-it-safe' ),
+		'video'   => 'Cook it, keep it safe',
+		'body'    => '<h3>Key 3: Cook thoroughly</h3><ul><li>Cook food thoroughly, especially meat, poultry, eggs and seafood.</li><li>Bring soups and stews to the boil. For meat and poultry, the juices should run clear, not pink. A food thermometer is the surest check.</li><li>Reheat cooked food until it is piping hot all the way through.</li></ul><h3>Key 4: Keep food at safe temperatures</h3><ul><li>Germs can multiply very quickly between 5&#176;C and 60&#176;C. Keep cold food at 5&#176;C or below and hot food for serving above 60&#176;C.</li><li>Do not leave cooked food at room temperature for more than 2 hours. Cool it and put it in the fridge promptly.</li><li>Thaw frozen food in the fridge, not on the counter, and do not store food too long, even in the fridge.</li><li>On the way to market, carry chilled food in a cooler box with ice packs, out of the sun. If you are not sure food stayed cold, throw it out.</li></ul>',
+		'assign'  => array( 'Module 2 assignment: Your temperature log', 'module-2-assignment-temperature-log', '<p>Show that your food stays out of the danger zone.</p><h3>What to do</h3><ol><li>Use the <strong>Temperature log</strong> worksheet for five working days, twice a day.</li><li>If any reading is out of range, write down what you did about it.</li><li>Upload a photo or PDF of the completed log below, with a short note on what you learned.</li></ol><h3>How it is marked</h3><ul><li>Complete log for five days: 6 marks</li><li>Sensible action for any reading out of range: 2 marks</li><li>Short note: 2 marks</li></ul><p>Total 10 marks. You pass with 6 marks or more.</p>' ),
+		'quiz'    => array(
+			array( 'multiple_choice', 'What is the surest way to check that chicken is cooked through?', 'Use a food thermometer, or check that the juices run clear, not pink.', array( 'It looks brown on the outside', 'Use a food thermometer, or check the juices run clear, not pink', 'It has cooked for ten minutes', 'It smells cooked' ), 1 ),
+			array( 'true_false', 'Germs can multiply very quickly between 5°C and 60°C.', 'True. That is why cold food stays at 5°C or below and hot food above 60°C.', array( 'True', 'False' ), 0 ),
+			array( 'multiple_choice', 'What is the longest time cooked food should stand at room temperature?', 'Two hours. After that, cool it and put it in the fridge, or throw it away.', array( '30 minutes', '2 hours', '6 hours', 'Until closing time' ), 1 ),
+			array( 'multiple_choice', 'How should you thaw frozen meat?', 'In the fridge, so it stays cold while it thaws.', array( 'On the counter overnight', 'In the fridge', 'In the sun', 'In warm water left all day' ), 1 ),
+			array( 'multiple_choice', 'Hot food for serving should be kept at what temperature?', 'Above 60°C, so germs cannot multiply.', array( 'Above 60°C', 'Around 40°C', 'Room temperature', 'Any temperature, if it is covered' ), 0 ),
+		),
+	),
+	3 => array(
+		'topic'   => array( 'Module 3: Safe water, safe ingredients', 'Safe water, fresh ingredients, careful buying and simple records. Key 5 of the WHO Five Keys to Safer Food.' ),
+		'lesson'  => array( 'Safe water, safe ingredients: buying and checking', 'safe-water-safe-ingredients' ),
+		'video'   => 'Safe water, safe ingredients',
+		'body'    => '<h3>Key 5: Use safe water and raw materials</h3><ul><li>Use safe water for cooking, drinks, ice and washing food. If you are not sure it is safe, treat it before you use it, for example by boiling it.</li><li>Choose fresh and wholesome food. Wash fruit and vegetables in safe water, especially if they will be eaten raw.</li><li>Choose foods processed for safety, such as pasteurised milk.</li><li>Do not use food after its expiry or use by date, and reject packs that are damaged, swollen or leaking.</li></ul><h3>Suppliers and records</h3><ul><li>Buy from suppliers you trust and check every delivery: chilled food cold, frozen food hard frozen.</li><li>Keep a simple record of what you bought, from whom and when. If there is ever a problem, a record helps you find the cause quickly.</li></ul>',
+		'assign'  => array( 'Module 3 assignment: Your supplier and delivery check', 'module-3-assignment-supplier-check', '<p>Check what comes into your business.</p><h3>What to do</h3><ol><li>Use the <strong>Supplier and delivery check</strong> worksheet for at least three deliveries or purchases.</li><li>Tick the water and ingredient checks.</li><li>Upload a photo or PDF of the worksheet below, with a short note about any problem you found.</li></ol><h3>How it is marked</h3><ul><li>Three deliveries checked: 6 marks</li><li>Water and ingredient checks: 2 marks</li><li>Short note: 2 marks</li></ul><p>Total 10 marks. You pass with 6 marks or more.</p>' ),
+		'quiz'    => array(
+			array( 'multiple_choice', 'Which water is safe to use for making ice?', 'Only safe water, or water treated to make it safe, for example by boiling.', array( 'Safe water, or water treated to make it safe', 'Any water from a tap or river', 'Water from a bucket left uncovered', 'Rainwater straight from the roof' ), 0 ),
+			array( 'true_false', 'Fruit and vegetables that will be eaten raw should be washed in safe water.', 'True. Washing in safe water removes dirt and some germs.', array( 'True', 'False' ), 0 ),
+			array( 'multiple_choice', 'A delivery of frozen chicken arrives soft and dripping. What should you do?', 'Reject it and tell the supplier. Frozen food must arrive hard frozen.', array( 'Accept it and freeze it again', 'Reject it and tell the supplier', 'Cook it all today to sell tomorrow', 'Put it in the fridge and use it later' ), 1 ),
+			array( 'multiple_choice', 'Which milk has been processed for safety?', 'Pasteurised milk has been heat treated to kill harmful germs.', array( 'Pasteurised milk', 'Milk left out overnight', 'Unlabelled milk from an unknown seller', 'Milk past its use by date' ), 0 ),
+			array( 'true_false', 'Keeping a record of what you bought, and from whom, helps you trace a problem.', 'True. Records help you find the cause quickly.', array( 'True', 'False' ), 0 ),
+		),
+	),
+	4 => array(
+		'topic'   => array( 'Module 4: Selling food safely', 'Healthy staff, protected food, honest answers to customers and readiness for an inspection.' ),
+		'lesson'  => array( 'Selling food safely: people, customers and inspections', 'selling-food-safely' ),
+		'video'   => 'Selling food safely',
+		'body'    => '<h3>People</h3><ul><li>Anyone with vomiting, diarrhoea, fever or an infected wound stays away from preparing or serving food until they are well.</li></ul><h3>Display and serving</h3><ul><li>Keep food on display covered and protected from dust, flies and customers&#8217; hands.</li><li>Use tongs or clean utensils to serve.</li></ul><h3>Customers</h3><ul><li>If a customer asks what is in a dish, check the ingredients and answer honestly. A wrong guess about an allergy can be dangerous.</li><li>Treat every complaint seriously. Write it down, find the cause and fix it.</li></ul><h3>Ready for an inspection</h3><ul><li>Ask your local authority which permits and rules apply where you trade.</li><li>Keep your records, worksheets and certificates together, ready to show an inspector.</li></ul>',
+		'assign'  => array( 'Module 4 assignment: Inspection readiness', 'module-4-assignment-inspection-readiness', '<p>Get your business ready to show an inspector, or a customer, how you keep food safe.</p><h3>What to do</h3><ol><li>Work through the <strong>Inspection readiness checklist</strong> with your team.</li><li>Put your records from Modules 1 to 3 together in one folder or file.</li><li>Upload a photo or PDF of the completed checklist below, and a short note on your two most important actions this month.</li></ol><h3>How it is marked</h3><ul><li>Completed checklist: 4 marks</li><li>Records kept together: 4 marks</li><li>Short note with two actions: 2 marks</li></ul><p>Total 10 marks. You pass with 6 marks or more.</p>' ),
+		'quiz'    => array(
+			array( 'multiple_choice', 'A member of staff has diarrhoea. What should happen?', 'They stay away from preparing or serving food until they are well.', array( 'They stay away from preparing or serving food until they are well', 'They keep working but wear gloves', 'They only serve drinks', 'They work if they feel strong enough' ), 0 ),
+			array( 'multiple_choice', 'A customer asks if a dish contains peanuts and you are not sure. What should you do?', 'Check the ingredients and answer honestly. A wrong guess about an allergy can be dangerous.', array( 'Say no, so you do not lose the sale', 'Check the ingredients and tell them honestly', 'Tell them to pick something else without checking', 'Say it probably has a little, but it should be fine' ), 1 ),
+			array( 'multiple_choice', 'Who should you ask about the permits your food business needs?', 'Your local authority can tell you which permits and rules apply where you trade.', array( 'Your local authority', 'Your suppliers', 'Your customers', 'Nobody, small businesses never need permits' ), 0 ),
+			array( 'true_false', 'Food on display should be covered and served with tongs or clean utensils.', 'True. Covering food and using utensils protects it from dust, flies and hands.', array( 'True', 'False' ), 0 ),
+			array( 'true_false', 'Writing down customer complaints helps you stop the same problem from happening again.', 'True. A simple complaints record shows patterns and helps you fix the cause.', array( 'True', 'False' ), 0 ),
+		),
+	),
+);
+
+$ss_built = array();
+foreach ( $ss_modules as $ss_n => $ss_m ) {
+	$ss_t  = $ss_topic( $ss_m['topic'][0], $ss_m['topic'][1], $ss_n );
+	$ss_c  = $ss_video_block( $ss_n, $ss_m['video'], $ss_transcript( $ss_n ) );
+	$ss_c .= '<h3 class="st-lesson-intro">In this lesson</h3>' . $ss_m['body'] . $ss_ws_block( $ss_n ) . $ss_sample_note;
+	$ss_l  = $ss_lesson( $ss_t, $ss_m['lesson'][0], $ss_m['lesson'][1], $ss_c, 1 );
+	if ( $ss_ws[ $ss_n ]['id'] ) {
+		update_post_meta( $ss_l, '_tutor_attachments', array( $ss_ws[ $ss_n ]['id'] ) );
+		wp_update_post( array( 'ID' => $ss_ws[ $ss_n ]['id'], 'post_parent' => $ss_l ) );
+	}
+	list( $ss_q, $ss_qq ) = safetrade_create_quiz( $ss_t, 'Module ' . $ss_n . ' quiz', 'Five quick questions on the lesson. You need 70% to pass and you can try up to three times.', 2, $ss_m['quiz'], 70 );
+	$ss_a = $ss_lesson( $ss_t, $ss_m['assign'][0], $ss_m['assign'][1], $ss_m['assign'][2], 3 );
+	wp_update_post( array( 'ID' => $ss_a, 'post_content' => $ss_m['assign'][2] . '[safetrade_assignment id="' . $ss_a . '"]' ) );
+	update_post_meta( $ss_a, '_st_assignment', 1 );
+	update_post_meta( $ss_a, '_st_total_marks', 10 );
+	update_post_meta( $ss_a, '_st_pass_marks', 6 );
+	if ( $ss_ws[ $ss_n ]['id'] ) {
+		update_post_meta( $ss_a, '_tutor_attachments', array( $ss_ws[ $ss_n ]['id'] ) );
+	}
+	$ss_built[ $ss_n ] = array( 'topic' => $ss_t, 'lesson' => $ss_l, 'quiz' => $ss_q, 'qq' => $ss_qq, 'assign' => $ss_a );
+}
+
+/* -------------------------------------------------------------------------
+ * 6. Pages, front page and menu
+ * ---------------------------------------------------------------------- */
+
+$ss_course_url    = get_permalink( $ss_course_id );
+$ss_dashboard_id  = (int) tutor_utils()->get_option( 'tutor_dashboard_page_id' );
+$ss_dashboard_url = $ss_dashboard_id ? get_permalink( $ss_dashboard_id ) : home_url( '/dashboard/' );
+$ss_html          = function ( $html ) {
+	return "<!-- wp:html -->\n{$html}\n<!-- /wp:html -->\n\n";
+};
+
+$ss_total_mb = 0;
+$ss_max_mb   = 0;
+foreach ( $ss_media as $ss_i ) {
+	$ss_total_mb += $ss_i['size'];
+	$ss_max_mb    = max( $ss_max_mb, $ss_i['size'] );
+}
+
+$ss_cards = '';
+foreach ( $ss_modules as $ss_n => $ss_m ) {
+	$ss_poster = file_exists( st_media_path( 'safe-trade-module' . $ss_n . '-poster.jpg' ) ) ? '<img src="' . esc_url( st_media_url( 'safe-trade-module' . $ss_n . '-poster.jpg' ) ) . '" alt="" loading="lazy" width="427" height="240">' : '';
+	$ss_len    = $ss_media[ $ss_n ]['length'] ? round( $ss_media[ $ss_n ]['length'] / 60, 1 ) . ' min video' : 'Video';
+	$ss_cards .= '<a class="st-card" href="' . esc_url( get_permalink( $ss_built[ $ss_n ]['lesson'] ) ) . '">' . $ss_poster . '<span class="st-card__body"><span class="st-card__num">Module ' . $ss_n . '</span><span class="st-card__title">' . esc_html( preg_replace( '/^Module \d+: /', '', $ss_m['topic'][0] ) ) . '</span><span class="st-card__meta">' . esc_html( $ss_len ) . ' | worksheet | quiz | assignment</span></span></a>';
+}
+
+$ss_home_content =
+	$ss_html( '<section class="st-hero"><div class="st-hero__text"><p class="st-eyebrow">SAFE TRADE learning platform</p><h1 class="st-hero__title">Practical food safety training, made for your phone</h1><p class="st-hero__lead">Meno Safe &amp; Sustainable Foods helps small food businesses in Namibia trade safely. Watch a short captioned video, read the lesson, try the worksheet in your own kitchen and check what you know.</p><p class="st-actions"><a class="st-btn" href="' . esc_url( $ss_course_url ) . '">Start learning</a> <a class="st-btn st-btn--ghost" href="' . esc_url( $ss_dashboard_url ) . '">Resume where you left off</a></p></div>' . ( $ss_logo_white_url ? '<div class="st-hero__mark"><img src="' . esc_url( $ss_logo_white_url ) . '" alt="Meno Safe and Sustainable Foods" width="300"></div>' : '' ) . '</section>' )
+	. $ss_html( '<h2 class="st-h2">Four modules, one practical course</h2><p class="st-subtitle">Based on the World Health Organization&#8217;s Five Keys to Safer Food. Each module takes about 30 minutes.</p><div class="st-cards">' . $ss_cards . '</div>' )
+	. $ss_html( '<section class="st-features"><h2 class="st-h2">Built for phones and slow data</h2><div class="st-feature-grid">'
+		. '<div class="st-feature"><span class="st-feature__icon" aria-hidden="true">&#9654;</span><h3>Small videos</h3><p>Each lesson video is ' . esc_html( number_format( ceil( $ss_max_mb / 100000 ) / 10, 1 ) ) . ' MB or less and only loads when you press play.</p></div>'
+		. '<div class="st-feature"><span class="st-feature__icon" aria-hidden="true">CC</span><h3>Captions and transcripts</h3><p>Follow without sound in a busy kitchen, or read the transcript instead of watching.</p></div>'
+		. '<div class="st-feature"><span class="st-feature__icon" aria-hidden="true">&#8595;</span><h3>Save for offline</h3><p>Download videos and worksheets once on WiFi and use them anywhere.</p></div>'
+		. '<div class="st-feature"><span class="st-feature__icon" aria-hidden="true">&#10003;</span><h3>Pick up where you left off</h3><p>Your progress is saved after every lesson, quiz and assignment.</p></div>'
+		. '</div></section>' )
+	. $ss_html( '<section class="st-staff-teaser"><div><h2 class="st-h2">For Meno staff</h2><p>A staff area shows enrolment, progress, time spent per module, quiz scores, assignment submissions and completion rates, with a one click spreadsheet export. Staff can enrol learners, mark assignments and watch short training videos.</p></div><p><a class="st-btn" href="' . esc_url( home_url( '/staff-area/' ) ) . '">Open the staff area</a></p></section>' )
+	. $ss_html( '<p class="st-demo-note">This is a concept demo. The lessons are sample content written from the WHO Five Keys to Safer Food, and the learners are fictional demo accounts. <a href="' . esc_url( home_url( '/demo-guide/' ) ) . '">See how this demo covers the SAFE TRADE brief</a>.</p>' );
+
+$ss_about_content = $ss_html(
+	'<div class="st-prose"><h2>About SAFE TRADE</h2><p>SAFE TRADE is a learning platform by Meno Safe &amp; Sustainable Foods. It helps small food businesses in Namibia access practical food safety training on their phones, so owners and staff can learn at their own pace and put each lesson into practice the same day.</p>'
+	. '<h3>How learning works</h3><ol><li>Enrol, or ask Meno&#8217;s team to enrol you.</li><li>Open a module: watch the short captioned video or read the transcript.</li><li>Download the worksheet and use it in your own kitchen or stall.</li><li>Take the quiz. You can try up to three times.</li><li>Upload your assignment from your phone. Meno&#8217;s team marks it and leaves feedback.</li></ol>'
+	. '<h3>Getting help</h3><p>Forgot your password? Use <a href="' . esc_url( wp_lostpassword_url() ) . '">Lost your password</a> on the login page. For anything else, Meno&#8217;s support contact details will appear here on the live platform.</p>'
+	. '<h3>About this concept demo</h3><p>This site is a concept demo prepared by Cantex Digital Marketing Solutions for Meno&#8217;s SAFE TRADE application. It runs on WordPress with the free Tutor LMS plugin and the free Astra theme. The lesson content is sample content written from the World Health Organization&#8217;s <em>Five Keys to Safer Food</em>; on the live platform it is replaced by Meno&#8217;s own approved materials. All learners and their activity are fictional demo data.</p></div>'
+);
+
+$ss_rows = array(
+	array( 'Website and learning page', 'Simple six item menu that works on phones; this SAFE TRADE home page; learners enrol from the course page, open all four modules and resume from My learning. The refresh of Meno&#8217;s existing website follows the same design.', array( 'Home' => home_url( '/' ), 'Course' => $ss_course_url, 'My learning' => $ss_dashboard_url ) ),
+	array( 'Sample lesson', 'Module 1 is a complete lesson: captioned video with a WebVTT caption track, transcript, written lesson, worksheet, quiz and assignment upload. Video size and length are shown so data use can be checked on a phone with Meno.', array( 'Module 1 lesson' => get_permalink( $ss_built[1]['lesson'] ) ) ),
+	array( 'Four modules uploaded', 'All four modules have a video with captions, a downloadable worksheet PDF, a five question quiz and an assignment that learners upload from their phone.', array( 'Course curriculum' => $ss_course_url ) ),
+	array( 'Progress reporting', 'Staff area with enrolment, completion rates, time spent per module, quiz scores and assignment submissions, plus a spreadsheet (CSV) export. Visible to administrators and to a Platform staff role.', array( 'Staff area' => home_url( '/staff-area/' ) ) ),
+	array( 'Testing and fixes', 'Tested on desktop and on a phone sized screen over a throttled 3G connection: page loads, video playback, a quiz and an assignment upload. Results are in the handover pack.', array() ),
+	array( 'Handover', 'Administrator access, a course materials export (ZIP with lessons, quizzes, worksheets, videos and captions) for STREAMING, staff training videos, a short written guide and a list of hosting and licence renewal costs.', array( 'Staff training' => home_url( '/staff-training/' ) ) ),
+);
+$ss_table = '<div class="st-scroll"><table class="st-table st-table--brief"><thead><tr><th>What the brief asks for</th><th>Where to see it in this demo</th></tr></thead><tbody>';
+foreach ( $ss_rows as $ss_r ) {
+	$ss_links = '';
+	foreach ( $ss_r[2] as $ss_lbl => $ss_url ) {
+		$ss_links .= ' <a class="st-chip st-chip--link" href="' . esc_url( $ss_url ) . '">' . esc_html( $ss_lbl ) . '</a>';
+	}
+	$ss_table .= '<tr><th scope="row">' . esc_html( $ss_r[0] ) . '</th><td>' . $ss_r[1] . $ss_links . '</td></tr>';
+}
+$ss_table .= '</tbody></table></div>';
+
+$ss_guide_content = $ss_html(
+	'<div class="st-prose"><h2>How this demo covers the SAFE TRADE brief</h2><p>Each deliverable in Meno&#8217;s call, and where to see it working.</p>' . $ss_table
+	. '<h3>Extras included</h3><ul><li>Assignment uploads and marking with feedback, built with free code (no paid add on).</li><li>Time spent per module, counted only while a lesson or quiz is open and in use.</li><li>A Platform staff role, so Meno staff can see reports, mark work and enrol learners without full administrator rights.</li><li>Course materials export (ZIP) for STREAMING and for backup.</li><li>Captions burned into every video plus a separate WebVTT caption track, and a full transcript under each video.</li><li>Data use shown next to every video, videos load only on play, and a Save for offline link.</li><li>Five short staff training videos.</li></ul>'
+	. '<h3>Try it</h3><table class="st-table"><thead><tr><th>Role</th><th>Username</th><th>Password</th></tr></thead><tbody><tr><td>Administrator</td><td>admin</td><td>password</td></tr><tr><td>Platform staff (Meno)</td><td>staff</td><td>SafeTrade2026!</td></tr><tr><td>Learner, halfway</td><td>selma</td><td>SafeServe2026!</td></tr><tr><td>Learner, just started</td><td>petrus</td><td>SafeServe2026!</td></tr></tbody></table>'
+	. '<p class="st-small">You are logged in as admin when the demo opens. Log out from the top right to try another role. Everything resets when the page is reloaded.</p></div>'
+);
+
+$ss_pages = array(
+	'home'           => array( 'Home', $ss_home_content ),
+	'about'          => array( 'About', $ss_about_content ),
+	'staff-area'     => array( 'Staff area', $ss_html( '[safetrade_staff_area]' ) ),
+	'staff-training' => array( 'Staff training', $ss_html( '<p class="st-subtitle">Short walkthroughs for Meno staff. Each has captions built in.</p>[safetrade_staff_training]' ) ),
+	'demo-guide'     => array( 'Demo guide', $ss_guide_content ),
+);
+$ss_page_ids = array();
+$ss_order    = 1;
+foreach ( $ss_pages as $ss_slug => $ss_pg ) {
+	$ss_page_ids[ $ss_slug ] = safetrade_insert( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => $ss_pg[0], 'post_name' => $ss_slug, 'post_content' => $ss_pg[1], 'menu_order' => $ss_order++ ) );
+	update_post_meta( $ss_page_ids[ $ss_slug ], 'site-sidebar-layout', 'no-sidebar' );
+	update_post_meta( $ss_page_ids[ $ss_slug ], 'site-content-layout', 'page-builder' === $ss_slug ? 'page-builder' : 'plain-container' );
+}
+update_post_meta( $ss_page_ids['home'], 'site-post-title', 'disabled' );
+update_option( 'show_on_front', 'page' );
+update_option( 'page_on_front', $ss_page_ids['home'] );
+
+$ss_menu_id = wp_create_nav_menu( 'SAFE TRADE main menu' );
+if ( ! is_wp_error( $ss_menu_id ) ) {
+	$ss_items = array(
+		array( 'Home', 'page', $ss_page_ids['home'] ),
+		array( 'Course', tutor()->course_post_type, $ss_course_id ),
+		array( 'My learning', 'page', $ss_dashboard_id ),
+		array( 'About', 'page', $ss_page_ids['about'] ),
+		array( 'Staff area', 'page', $ss_page_ids['staff-area'] ),
+		array( 'Demo guide', 'page', $ss_page_ids['demo-guide'] ),
+	);
+	foreach ( $ss_items as $ss_pos => $ss_it ) {
+		if ( ! $ss_it[2] ) {
+			continue;
+		}
+		wp_update_nav_menu_item( $ss_menu_id, 0, array( 'menu-item-title' => $ss_it[0], 'menu-item-type' => 'post_type', 'menu-item-object' => $ss_it[1], 'menu-item-object-id' => $ss_it[2], 'menu-item-status' => 'publish', 'menu-item-position' => $ss_pos + 1 ) );
+	}
+	$ss_loc = (array) get_theme_mod( 'nav_menu_locations', array() );
+	foreach ( array_keys( get_registered_nav_menus() ) as $ss_l ) {
+		if ( in_array( $ss_l, array( 'primary', 'mobile_menu' ), true ) ) {
+			$ss_loc[ $ss_l ] = $ss_menu_id;
+		}
+	}
+	if ( empty( $ss_loc ) ) {
+		$ss_loc['primary'] = $ss_menu_id;
+	}
+	set_theme_mod( 'nav_menu_locations', $ss_loc );
+}
+
+/* -------------------------------------------------------------------------
+ * 7. Theme settings and brand styling
+ * ---------------------------------------------------------------------- */
+
+$ss_astra = (array) get_option( 'astra-settings', array() );
+$ss_astra['footer-copyright-editor']        = 'Demo built by Cantex Digital Marketing Solutions';
+$ss_astra['site-sidebar-layout']            = 'no-sidebar';
+$ss_astra['single-page-sidebar-layout']     = 'no-sidebar';
+$ss_astra['archive-post-sidebar-layout']    = 'no-sidebar';
+$ss_astra['ast-header-responsive-logo-width'] = array( 'desktop' => 150, 'tablet' => 130, 'mobile' => 118 );
+$ss_astra['display-site-title-responsive']  = array( 'desktop' => 0, 'tablet' => 0, 'mobile' => 0 );
+$ss_astra['display-site-tagline-responsive'] = array( 'desktop' => 0, 'tablet' => 0, 'mobile' => 0 );
+$ss_astra['body-font-family']               = "'Poppins', sans-serif";
+update_option( 'astra-settings', $ss_astra );
+
+$ss_css = '__SITE_CSS__';
+wp_update_custom_css_post( $ss_css );
+update_option( 'safetrade_staff_css', '__STAFF_CSS__' );
+
+/* -------------------------------------------------------------------------
+ * 8. Staff account, staff training videos list
+ * ---------------------------------------------------------------------- */
+
+$ss_staff = wp_insert_user( array( 'user_login' => 'staff', 'user_pass' => 'SafeTrade2026!', 'user_email' => 'staff@safetrade.example', 'first_name' => 'Meno staff', 'last_name' => '(demo account)', 'display_name' => 'Meno staff (demo account)', 'role' => 'safetrade_staff' ) );
+
+update_option(
+	'safetrade_staff_videos',
+	array(
+		array( 'slug' => 'staff-01-enrol-learners', 'title' => 'Enrol learners', 'desc' => 'Add a learner from a participating business and share their login.' ),
+		array( 'slug' => 'staff-02-update-a-lesson', 'title' => 'Add or update a lesson', 'desc' => 'Open the course builder, edit a lesson and add a video and worksheet.' ),
+		array( 'slug' => 'staff-03-set-up-a-quiz', 'title' => 'Set up a quiz', 'desc' => 'Add a quiz to a module, write questions and set the pass mark.' ),
+		array( 'slug' => 'staff-04-review-assignments', 'title' => 'Review assignments', 'desc' => 'Open a learner&#8217;s upload, give a mark and leave feedback.' ),
+		array( 'slug' => 'staff-05-export-progress-report', 'title' => 'Export the progress report', 'desc' => 'Read the dashboard and download the spreadsheet.' ),
+	)
+);
+
+/* -------------------------------------------------------------------------
+ * 9. Demo learners with seeded activity (clearly marked as demo data)
+ * ---------------------------------------------------------------------- */
+
+$ss_day   = DAY_IN_SECONDS;
+$ss_hour  = HOUR_IN_SECONDS;
+$ss_learners = array(
+	// login => first name, business, enrolled days ago, plan per module: array( lesson done, quiz scores list (percent of 5 questions), assignment: '' | 'sent' | marks, minutes ).
+	'selma'   => array( 'Selma', 'Demo business: kapana stand', 12, array( 1 => array( 1, array( 80 ), 8, 24 ), 2 => array( 1, array( 100 ), 'sent', 27 ), 3 => array( 1, array(), '', 9 ) ) ),
+	'petrus'  => array( 'Petrus', 'Demo business: home bakery', 4, array( 1 => array( 1, array( 60 ), '', 15 ) ) ),
+	'hilma'   => array( 'Hilma', 'Demo business: catering', 20, array( 1 => array( 1, array( 100 ), 9, 22 ), 2 => array( 1, array( 80 ), 8, 25 ), 3 => array( 1, array( 80 ), 9, 19 ), 4 => array( 1, array( 100 ), 10, 21 ) ) ),
+	'tomas'   => array( 'Tomas', 'Demo business: tuck shop', 15, array( 1 => array( 1, array( 80 ), 7, 18 ), 2 => array( 1, array( 60, 100 ), 8, 31 ), 3 => array( 1, array( 80 ), 'sent', 20 ), 4 => array( 1, array(), '', 7 ) ) ),
+	'aina'    => array( 'Aina', 'Demo business: food truck', 8, array( 1 => array( 1, array( 100 ), 'sent', 26 ), 2 => array( 1, array(), '', 11 ) ) ),
+	'kaarina' => array( 'Kaarina', 'Demo business: fruit and vegetable stall', 1, array() ),
+	'david'   => array( 'David', 'Demo business: small restaurant', 10, array( 1 => array( 1, array( 80 ), 6, 17 ), 2 => array( 1, array( 60 ), '', 21 ) ) ),
+	'martha'  => array( 'Martha', 'Demo business: school meals kitchen', 18, array( 1 => array( 1, array( 100 ), 10, 20 ), 2 => array( 1, array( 100 ), 9, 23 ), 3 => array( 1, array( 80 ), 8, 18 ), 4 => array( 1, array( 80 ), 9, 24 ) ) ),
+);
+$ss_feedback = array( 'Good, practical changes. Keep the daily check going.', 'Clear log. Next time note the action you took for the warm reading.', 'Well done. Your photos show the change clearly.', 'A good start. Please add the second change and upload again.' );
+
+$ss_choices_for = function ( $questions, $pct ) {
+	$right = (int) round( count( $questions ) * $pct / 100 );
+	$out   = array();
+	foreach ( $questions as $i => $q ) {
+		$out[] = $i < $right ? $q['correct_idx'] : ( 0 === $q['correct_idx'] ? 1 : 0 );
+	}
+	return $out;
+};
+
+$ss_fb_i = 0;
+foreach ( $ss_learners as $ss_login => $ss_L ) {
+	$ss_uid = wp_insert_user( array( 'user_login' => $ss_login, 'user_pass' => 'SafeServe2026!', 'user_email' => $ss_login . '@safetrade.example', 'first_name' => $ss_L[0], 'last_name' => '(demo learner)', 'display_name' => $ss_L[0] . ' (demo learner)', 'nickname' => $ss_L[0], 'role' => 'subscriber' ) );
+	if ( is_wp_error( $ss_uid ) ) {
+		throw new Exception( 'Could not create learner ' . $ss_login . ': ' . $ss_uid->get_error_message() );
+	}
+	update_user_meta( $ss_uid, '_st_business', $ss_L[1] );
+	$ss_t = $ss_now - $ss_L[2] * $ss_day + 9 * $ss_hour;
+	safetrade_enrol( $ss_course_id, $ss_uid, $ss_t );
+	foreach ( $ss_L[3] as $ss_n => $ss_plan ) {
+		$ss_b = $ss_built[ $ss_n ];
+		$ss_t += (int) ( 0.9 * $ss_day ) + 3 * $ss_hour;
+		$ss_t  = min( $ss_t, $ss_now - 2 * $ss_hour );
+		update_user_meta( $ss_uid, '_st_time_' . $ss_b['topic'], $ss_plan[3] * 60 + 37 );
+		if ( $ss_plan[0] ) {
+			safetrade_complete_lesson( $ss_b['lesson'], $ss_uid, $ss_t );
+		}
+		foreach ( $ss_plan[1] as $ss_k => $ss_pct ) {
+			$GLOBALS['st_attempt_minutes'] = 4 + ( $ss_k + $ss_n ) % 4;
+			safetrade_record_attempt( $ss_course_id, $ss_b['quiz'], $ss_b['qq'], $ss_uid, $ss_choices_for( $ss_b['qq'], $ss_pct ), $ss_t + ( 40 + 30 * $ss_k ) * MINUTE_IN_SECONDS );
+		}
+		if ( '' !== $ss_plan[2] ) {
+			$GLOBALS['st_pdf_title'] = 'Demo submission';
+			$ss_sub = wp_insert_post( array( 'post_type' => 'st_submission', 'post_status' => 'publish', 'post_author' => $ss_uid, 'post_title' => $ss_L[0] . ' | Module ' . $ss_n, 'post_date' => wp_date( 'Y-m-d H:i:s', $ss_t + 2 * $ss_hour ), 'post_date_gmt' => gmdate( 'Y-m-d H:i:s', $ss_t + 2 * $ss_hour ) ) );
+			$ss_pdf = safetrade_build_pdf( array(
+				array( 'fill', 0, 772, 595, 70, 0.09, 0.29, 0.17 ),
+				array( 'text', 50, 800, 18, true, 'Demo submission', true ),
+				array( 'text', 50, 740, 11, false, 'Learner: ' . $ss_L[0] . ' (demo learner), ' . $ss_L[1] ),
+				array( 'text', 50, 720, 11, false, 'Assignment: ' . get_the_title( $ss_b['assign'] ) ),
+				array( 'text', 50, 690, 10, false, 'This file stands in for a learner' . "\u{2019}" . 's photo or PDF upload in the concept demo.' ),
+			) );
+			$ss_att = safetrade_add_media( 'demo_submission_' . $ss_login . '_module_' . $ss_n . '.pdf', $ss_pdf, 'Demo submission', $ss_sub );
+			update_post_meta( $ss_sub, '_st_lesson', $ss_b['assign'] );
+			update_post_meta( $ss_sub, '_st_file', $ss_att );
+			update_post_meta( $ss_sub, '_st_note', 'Demo note: we made the changes on the worksheet and took photos.' );
+			if ( 'sent' === $ss_plan[2] ) {
+				update_post_meta( $ss_sub, '_st_status', 'submitted' );
+			} else {
+				update_post_meta( $ss_sub, '_st_status', 'graded' );
+				update_post_meta( $ss_sub, '_st_marks', (int) $ss_plan[2] );
+				update_post_meta( $ss_sub, '_st_feedback', $ss_feedback[ $ss_fb_i++ % count( $ss_feedback ) ] );
+				update_post_meta( $ss_sub, '_st_graded_at', $ss_t + $ss_day );
+			}
+			safetrade_complete_lesson( $ss_b['assign'], $ss_uid, $ss_t + 2 * $ss_hour );
+		}
+		update_user_meta( $ss_uid, '_st_last_seen', $ss_t + 3 * $ss_hour );
+	}
+	if ( 4 === count( $ss_L[3] ) && ! in_array( '', array_column( $ss_L[3], 2 ), true ) && class_exists( '\Tutor\Models\CourseModel' ) && method_exists( '\Tutor\Models\CourseModel', 'mark_course_as_completed' ) ) {
+		\Tutor\Models\CourseModel::mark_course_as_completed( $ss_course_id, $ss_uid );
+	}
+}
+
+/* -------------------------------------------------------------------------
+ * 10. Finish
+ * ---------------------------------------------------------------------- */
+
+if ( ! get_option( 'tutor_wizard' ) ) {
+	update_option( 'tutor_wizard', 'active' );
+}
+if ( defined( 'TUTOR_VERSION' ) ) {
+	update_option( 'tutor-new-feature', TUTOR_VERSION );
+}
+global $wp_rewrite;
+$wp_rewrite->set_permalink_structure( '/%postname%/' );
+update_option( 'rewrite_rules', '' );
+flush_rewrite_rules( false );
+if ( class_exists( '\Tutor\Cache\TutorCache' ) && method_exists( '\Tutor\Cache\TutorCache', 'flush' ) ) {
+	\Tutor\Cache\TutorCache::flush();
+}
+wp_cache_flush();
+update_option( 'safetrade_demo_installed', array( 'time' => time(), 'course_id' => $ss_course_id ) );
+echo "SAFE TRADE demo content created. Course ID {$ss_course_id}.\n";

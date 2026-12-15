@@ -1,0 +1,335 @@
+/**
+ * Insert a post or stop with a clear error.
+ */
+function safetrade_insert( array $args ) {
+	$id = wp_insert_post( wp_slash( $args ), true );
+	if ( is_wp_error( $id ) ) {
+		throw new Exception( 'Could not create "' . ( $args['post_title'] ?? '' ) . '": ' . $id->get_error_message() );
+	}
+	return (int) $id;
+}
+
+/**
+ * Build a simple one page A4 PDF (standard Helvetica fonts, no libraries).
+ *
+ * @param array $ops List of drawing operations:
+ *                   array( 'text', x, y, size, bold, string, white )
+ *                   array( 'box',  x, y, w, h )
+ *                   array( 'line', x1, y1, x2, y2 )
+ *                   array( 'fill', x, y, w, h, r, g, b )   colours 0 to 1
+ * @return string PDF bytes.
+ */
+function safetrade_build_pdf( array $ops ) {
+	$stream = '';
+	foreach ( $ops as $op ) {
+		switch ( $op[0] ) {
+			case 'text':
+				list( , $x, $y, $size, $bold, $str ) = $op;
+				$white   = ! empty( $op[6] );
+				$str     = str_replace( array( '\\', '(', ')' ), array( '\\\\', '\\(', '\\)' ), $str );
+				$str     = mb_convert_encoding( $str, 'Windows-1252', 'UTF-8' );
+				$font    = $bold ? 'F2' : 'F1';
+				$text    = "BT /{$font} {$size} Tf {$x} {$y} Td ({$str}) Tj ET";
+				$stream .= ( $white ? "q 1 1 1 rg {$text} Q" : $text ) . "\n";
+				break;
+			case 'box':
+				list( , $x, $y, $w, $h ) = $op;
+				$stream                  .= "0.6 w {$x} {$y} {$w} {$h} re S\n";
+				break;
+			case 'line':
+				list( , $x1, $y1, $x2, $y2 ) = $op;
+				$stream                      .= "0.5 w {$x1} {$y1} m {$x2} {$y2} l S\n";
+				break;
+			case 'fill':
+				list( , $x, $y, $w, $h, $r, $g, $b ) = $op;
+				$stream                             .= "q {$r} {$g} {$b} rg {$x} {$y} {$w} {$h} re f Q\n";
+				break;
+		}
+	}
+
+	$objects   = array();
+	$objects[] = '<< /Type /Catalog /Pages 2 0 R >>';
+	$objects[] = '<< /Type /Pages /Kids [3 0 R] /Count 1 >>';
+	$objects[] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>';
+	$objects[] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+	$objects[] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+	$objects[] = '<< /Length ' . strlen( $stream ) . " >>\nstream\n" . $stream . 'endstream';
+	$objects[] = '<< /Title (' . ( $GLOBALS['st_pdf_title'] ?? 'SAFE TRADE worksheet' ) . ') /Author (Meno Safe & Sustainable Foods, SAFE TRADE) /Creator (Concept demo prepared by Cantex Digital Marketing Solutions) >>';
+
+	$pdf     = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
+	$offsets = array();
+	foreach ( $objects as $i => $body ) {
+		$offsets[ $i + 1 ] = strlen( $pdf );
+		$pdf              .= ( $i + 1 ) . " 0 obj\n" . $body . "\nendobj\n";
+	}
+	$xref = strlen( $pdf );
+	$pdf .= 'xref' . "\n0 " . ( count( $objects ) + 1 ) . "\n0000000000 65535 f \n";
+	foreach ( $offsets as $off ) {
+		$pdf .= sprintf( "%010d 00000 n \n", $off );
+	}
+	$pdf .= 'trailer' . "\n<< /Size " . ( count( $objects ) + 1 ) . ' /Root 1 0 R /Info ' . count( $objects ) . " 0 R >>\nstartxref\n{$xref}\n%%EOF\n";
+	return $pdf;
+}
+
+/**
+ * Upload bytes to the media library. Returns attachment ID or 0.
+ */
+function safetrade_add_media( $filename, $bytes, $title, $parent_id = 0 ) {
+	$upload = wp_upload_bits( $filename, null, $bytes );
+	if ( ! empty( $upload['error'] ) ) {
+		return 0;
+	}
+	$type = wp_check_filetype( $upload['file'] );
+	$id   = wp_insert_attachment(
+		array(
+			'post_title'     => $title,
+			'post_mime_type' => $type['type'],
+			'post_status'    => 'inherit',
+			'post_content'   => '',
+		),
+		$upload['file'],
+		$parent_id,
+		true
+	);
+	if ( is_wp_error( $id ) ) {
+		return 0;
+	}
+	wp_update_attachment_metadata( $id, wp_generate_attachment_metadata( $id, $upload['file'] ) );
+	return (int) $id;
+}
+
+/**
+ * Default quiz settings, merged with Tutor's own defaults when available.
+ */
+function safetrade_quiz_option( $question_count, $passing_grade ) {
+	$defaults = array();
+	if ( class_exists( '\TUTOR\Quiz' ) && method_exists( '\TUTOR\Quiz', 'get_default_quiz_settings' ) ) {
+		$defaults = \TUTOR\Quiz::get_default_quiz_settings();
+	}
+	return array_merge(
+		$defaults,
+		array(
+			'time_limit'               => array(
+				'time_type'  => 'minutes',
+				'time_value' => 0,
+			),
+			// Tutor LMS 4 keys.
+			'limit_attempts_allowed'   => '1',
+			'enable_answer_reveal'     => '0',
+			'enable_pagination'        => '0',
+			// Tutor LMS 3 key (retry mode allows several attempts).
+			'feedback_mode'            => 'retry',
+			'attempts_allowed'         => 3,
+			'passing_grade'            => $passing_grade,
+			'max_questions_for_answer' => $question_count,
+			'question_layout_view'     => 'single_question',
+			'questions_order'          => 'sorting',
+			'hide_quiz_time_display'   => 1,
+			'pass_is_required'         => 0,
+		)
+	);
+}
+
+/**
+ * Create a quiz with its questions. Returns array( quiz_id, questions ).
+ * Each question: array( type, title, explanation, answers, correct_index )
+ * type is 'multiple_choice' (one correct answer) or 'true_false'.
+ */
+function safetrade_create_quiz( $topic_id, $title, $intro, $menu_order, array $questions, $passing_grade ) {
+	global $wpdb;
+
+	$quiz_id = safetrade_insert(
+		array(
+			'post_type'    => tutor()->quiz_post_type,
+			'post_title'   => $title,
+			'post_content' => $intro,
+			'post_status'  => 'publish',
+			'post_author'  => get_current_user_id(),
+			'post_parent'  => $topic_id,
+			'menu_order'   => $menu_order,
+		)
+	);
+	update_post_meta( $quiz_id, 'tutor_quiz_option', safetrade_quiz_option( count( $questions ), $passing_grade ) );
+
+	$saved = array();
+	foreach ( $questions as $q_index => $q ) {
+		list( $type, $q_title, $explanation, $answers, $correct_index ) = $q;
+
+		$settings = array(
+			'question_type'               => $type,
+			'answer_required'             => '1',
+			'randomize_question'          => '0',
+			'question_mark'               => 1,
+			'show_question_mark'          => '0',
+			'has_multiple_correct_answer' => '0',
+		);
+
+		$ok = $wpdb->insert(
+			$wpdb->prefix . 'tutor_quiz_questions',
+			array(
+				'quiz_id'              => $quiz_id,
+				'question_title'       => $q_title,
+				'question_description' => '',
+				'answer_explanation'   => $explanation,
+				'question_type'        => $type,
+				'question_mark'        => 1,
+				'question_settings'    => maybe_serialize( $settings ),
+				'question_order'       => $q_index + 1,
+			)
+		);
+		if ( false === $ok ) {
+			throw new Exception( 'Could not save a quiz question: ' . $wpdb->last_error );
+		}
+		$question_id = (int) $wpdb->insert_id;
+
+		$answer_ids = array();
+		foreach ( $answers as $a_index => $answer_title ) {
+			$wpdb->insert(
+				$wpdb->prefix . 'tutor_quiz_question_answers',
+				array(
+					'belongs_question_id'   => $question_id,
+					'belongs_question_type' => $type,
+					'answer_title'          => $answer_title,
+					'is_correct'            => ( $a_index === $correct_index ) ? 1 : 0,
+					'image_id'              => 0,
+					'answer_two_gap_match'  => '',
+					'answer_view_format'    => 'text',
+					'answer_settings'       => null,
+					'answer_order'          => $a_index + 1,
+				)
+			);
+			$answer_ids[] = (int) $wpdb->insert_id;
+		}
+
+		$saved[] = array(
+			'id'          => $question_id,
+			'type'        => $type,
+			'answer_ids'  => $answer_ids,
+			'correct_idx' => $correct_index,
+		);
+	}
+
+	return array( $quiz_id, $saved );
+}
+
+/**
+ * Record a finished quiz attempt for a learner, the same way Tutor stores one.
+ * $choices: answer index picked for each question, in order.
+ */
+function safetrade_record_attempt( $course_id, $quiz_id, array $questions, $user_id, array $choices, $ended_ts ) {
+	global $wpdb;
+
+	$option = (array) get_post_meta( $quiz_id, 'tutor_quiz_option', true );
+	$option['time_limit']['time_limit_seconds'] = 0;
+
+	$total  = count( $questions );
+	$earned = 0;
+	$rows   = array();
+	foreach ( $questions as $i => $q ) {
+		$picked     = $choices[ $i ];
+		$answer_id  = $q['answer_ids'][ $picked ];
+		$is_correct = ( $picked === $q['correct_idx'] );
+		$earned    += $is_correct ? 1 : 0;
+		$rows[]     = array(
+			'question_id'   => $q['id'],
+			// Tutor stores multiple choice answers as a serialized array of IDs,
+			// and true or false answers as a single answer ID.
+			'given_answer'  => ( 'multiple_choice' === $q['type'] ) ? maybe_serialize( array( (string) $answer_id ) ) : (string) $answer_id,
+			'achieved_mark' => $is_correct ? 1 : 0,
+			'is_correct'    => $is_correct ? 1 : 0,
+		);
+	}
+
+	$started = gmdate( 'Y-m-d H:i:s', $ended_ts - ( $GLOBALS['st_attempt_minutes'] ?? 6 ) * MINUTE_IN_SECONDS );
+	$ended   = gmdate( 'Y-m-d H:i:s', $ended_ts );
+
+	$attempt = array(
+		'course_id'                => $course_id,
+		'quiz_id'                  => $quiz_id,
+		'user_id'                  => $user_id,
+		'total_questions'          => $total,
+		'total_answered_questions' => $total,
+		'total_marks'              => $total,
+		'earned_marks'             => $earned,
+		'attempt_info'             => maybe_serialize( $option ),
+		'attempt_status'           => 'attempt_ended',
+		'attempt_ip'               => '127.0.0.1',
+		'attempt_started_at'       => $started,
+		'attempt_ended_at'         => $ended,
+	);
+
+	// The result column exists in Tutor LMS 3.7.1 and later.
+	if ( defined( 'TUTOR_VERSION' ) && version_compare( TUTOR_VERSION, '3.7.1', '>=' ) ) {
+		$attempt['result'] = ( ( $earned * 100 / $total ) >= (int) ( $option['passing_grade'] ?? 0 ) ) ? 'pass' : 'fail';
+	}
+
+	if ( false === $wpdb->insert( $wpdb->prefix . 'tutor_quiz_attempts', $attempt ) ) {
+		throw new Exception( 'Could not save a quiz attempt: ' . $wpdb->last_error );
+	}
+	$attempt_id = (int) $wpdb->insert_id;
+
+	foreach ( $rows as $row ) {
+		$wpdb->insert(
+			$wpdb->prefix . 'tutor_quiz_attempt_answers',
+			array(
+				'user_id'         => $user_id,
+				'quiz_id'         => $quiz_id,
+				'question_id'     => $row['question_id'],
+				'quiz_attempt_id' => $attempt_id,
+				'given_answer'    => $row['given_answer'],
+				'question_mark'   => 1,
+				'achieved_mark'   => $row['achieved_mark'],
+				'minus_mark'      => 0,
+				'is_correct'      => $row['is_correct'],
+			)
+		);
+	}
+
+	// Let Tutor recalculate the stored result with its own rules when it can.
+	if ( class_exists( '\Tutor\Models\QuizModel' ) && method_exists( '\Tutor\Models\QuizModel', 'update_attempt_result' ) ) {
+		\Tutor\Models\QuizModel::update_attempt_result( $attempt_id );
+	}
+
+	return $attempt_id;
+}
+
+/**
+ * Mark a lesson complete for a learner at a given time.
+ */
+function safetrade_complete_lesson( $lesson_id, $user_id, $ts ) {
+	if ( class_exists( '\Tutor\Models\LessonModel' ) && method_exists( '\Tutor\Models\LessonModel', 'mark_lesson_complete' ) ) {
+		\Tutor\Models\LessonModel::mark_lesson_complete( $lesson_id, $user_id );
+	} elseif ( method_exists( tutor_utils(), 'mark_lesson_complete' ) ) {
+		tutor_utils()->mark_lesson_complete( $lesson_id, $user_id );
+	}
+	// Same meta key Tutor uses. Set the timestamp so the history looks natural.
+	update_user_meta( $user_id, '_tutor_completed_lesson_id_' . $lesson_id, $ts );
+}
+
+/**
+ * Enrol a learner in a course. Returns the enrolment record ID.
+ */
+function safetrade_enrol( $course_id, $user_id, $ts ) {
+	global $wpdb;
+	if ( class_exists( '\Tutor\Models\EnrollmentModel' ) && method_exists( '\Tutor\Models\EnrollmentModel', 'do_enroll' ) ) {
+		$enrol_id = \Tutor\Models\EnrollmentModel::do_enroll( $course_id, 0, $user_id );
+	} else {
+		$enrol_id = tutor_utils()->do_enroll( $course_id, 0, $user_id );
+	}
+	if ( ! $enrol_id ) {
+		throw new Exception( 'Could not enrol user ' . $user_id . ' in the course.' );
+	}
+	// Backdate the enrolment so the dashboard shows a realistic timeline.
+	$wpdb->update(
+		$wpdb->posts,
+		array(
+			'post_date'     => gmdate( 'Y-m-d H:i:s', $ts ),
+			'post_date_gmt' => get_gmt_from_date( gmdate( 'Y-m-d H:i:s', $ts ) ),
+			'post_status'   => 'completed',
+		),
+		array( 'ID' => $enrol_id )
+	);
+	clean_post_cache( $enrol_id );
+	return (int) $enrol_id;
+}
+

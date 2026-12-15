@@ -1,0 +1,50 @@
+<?php
+/**
+ * SAFE TRADE learning platform: concept demo content setup.
+ *
+ * Concept demo prepared by Cantex Digital Marketing Solutions for Meno's SAFE TRADE application.
+ * Builds the demo on a FRESH WordPress install with Tutor LMS (free) and the Astra theme active,
+ * and with the SAFE TRADE Platform Tools must use plugin in place (mu-plugin/safe-trade-tools.php).
+ *
+ * Media (lesson videos, caption files, posters, staff training videos) are written by the
+ * blueprint to wp-content/uploads/safe-trade-media/ before this script runs.
+ *
+ * Visible text rule: no dash or hyphen characters in any visible site text.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+if ( get_option( 'safetrade_demo_installed' ) ) {
+	echo "SAFE TRADE demo content already exists on this site. Nothing was changed.\n";
+	return;
+}
+if ( ! function_exists( 'tutor' ) || ! function_exists( 'tutor_utils' ) ) {
+	throw new Exception( 'Tutor LMS must be installed and active before running setup.php.' );
+}
+
+global $wpdb;
+require_once ABSPATH . 'wp-admin/includes/post.php';
+require_once ABSPATH . 'wp-admin/includes/file.php';
+require_once ABSPATH . 'wp-admin/includes/image.php';
+require_once ABSPATH . 'wp-admin/includes/media.php';
+require_once ABSPATH . 'wp-admin/includes/user.php';
+
+if ( ! get_option( 'tutor_version' ) && class_exists( '\TUTOR\Tutor' ) && method_exists( '\TUTOR\Tutor', 'tutor_activate' ) ) {
+	\TUTOR\Tutor::tutor_activate();
+}
+
+$ss_admin = get_user_by( 'login', 'admin' );
+if ( ! $ss_admin ) {
+	$ss_admins = get_users( array( 'role' => 'administrator', 'number' => 1 ) );
+	$ss_admin  = $ss_admins ? $ss_admins[0] : null;
+}
+if ( ! $ss_admin ) {
+	throw new Exception( 'No administrator account found.' );
+}
+$ss_admin_id = (int) $ss_admin->ID;
+wp_set_current_user( $ss_admin_id );
+
+add_filter( 'tutor_enroll_data', function ( $data ) { $data['post_title'] = 'Course enrolment'; return $data; } );
+
+$ss_now = function_exists( 'tutor_time' ) ? tutor_time() : current_time( 'timestamp' );
+
