@@ -1,0 +1,472 @@
+{
+ "modules": [
+  {
+   "n": 1,
+   "slug": "module1",
+   "title": "Keep it clean",
+   "sub": "Keys 1 and 2 of the WHO Five Keys to Safer Food",
+   "scenes": [
+    {
+     "kind": "title",
+     "say": [
+      "Welcome to SAFE TRADE. This is Module 1: keeping food clean, and keeping raw and cooked food apart.",
+      "These habits come from the World Health Organization's Five Keys to Safer Food."
+     ]
+    },
+    {
+     "kicker": "KEY 1",
+     "head": "Keep clean",
+     "chips": [
+      "Soap and clean water",
+      "Before food, and often"
+     ],
+     "stickers": [
+      "🧼",
+      "💧",
+      "🙌"
+     ],
+     "say": [
+      "Key one is keep clean. Wash your hands with soap and clean water before you handle food, and often while you work.",
+      "Wash them again after the toilet, after touching raw meat, after taking out rubbish, and after handling money."
+     ]
+    },
+    {
+     "kicker": "KEY 1",
+     "head": "Scrub every part",
+     "chips": [
+      "Palms and backs",
+      "Between fingers",
+      "Under nails"
+     ],
+     "stickers": [
+      "🫧",
+      "✋",
+      "🧻"
+     ],
+     "say": [
+      "Scrub every part of your hands: palms, backs, between the fingers and under the nails. Then dry them on a clean towel."
+     ]
+    },
+    {
+     "kicker": "KEY 1",
+     "head": "Clean surfaces",
+     "chips": [
+      "Clean, then sanitise",
+      "Keep pests away"
+     ],
+     "stickers": [
+      "🧽",
+      "🪰",
+      "🚫"
+     ],
+     "say": [
+      "Clean and sanitise every surface and tool that touches food.",
+      "Keep insects, pests and other animals away from food and from your work area."
+     ]
+    },
+    {
+     "kicker": "KEY 2",
+     "head": "Separate raw and cooked",
+     "chips": [
+      "Own board for raw",
+      "Own knife for raw"
+     ],
+     "stickers": [
+      "🥩",
+      "🔪",
+      "🥗"
+     ],
+     "say": [
+      "Key two is separate raw and cooked. Raw meat, poultry and seafood can carry germs that spread to other food.",
+      "Use a separate board and knife for raw food, or wash and sanitise them before you prepare ready to eat food."
+     ]
+    },
+    {
+     "kicker": "KEY 2",
+     "head": "Raw on the bottom shelf",
+     "chips": [
+      "Covered container",
+      "No drips on other food"
+     ],
+     "stickers": [
+      "🧊",
+      "🍗",
+      "⬇️"
+     ],
+     "say": [
+      "In the fridge, store raw meat in a covered container on the bottom shelf, so juices cannot drip onto other food."
+     ]
+    },
+    {
+     "kind": "recap",
+     "head": "Your Module 1 habits",
+     "chips": [
+      "Clean hands",
+      "Clean surfaces",
+      "Raw and cooked apart"
+     ],
+     "say": [
+      "Clean hands, clean surfaces, and raw and cooked food kept apart.",
+      "Now download the daily hygiene check, try it for one working day, and take the Module 1 quiz."
+     ]
+    }
+   ]
+  },
+  {
+   "n": 2,
+   "slug": "module2",
+   "title": "Cook it, keep it safe",
+   "sub": "Keys 3 and 4 of the WHO Five Keys to Safer Food",
+   "scenes": [
+    {
+     "kind": "title",
+     "say": [
+      "Welcome back to SAFE TRADE. Module 2 covers two more keys: cook food thoroughly, and keep food at safe temperatures."
+     ]
+    },
+    {
+     "kicker": "KEY 3",
+     "head": "Cook thoroughly",
+     "chips": [
+      "Meat, poultry, eggs, seafood",
+      "Juices clear, not pink"
+     ],
+     "stickers": [
+      "🍳",
+      "🔥",
+      "🍲"
+     ],
+     "say": [
+      "Key three is cook thoroughly, especially meat, poultry, eggs and seafood.",
+      "Bring soups and stews to the boil. For meat and poultry, the juices should run clear, not pink. A food thermometer is the surest check."
+     ]
+    },
+    {
+     "kicker": "KEY 3",
+     "head": "Reheat until piping hot",
+     "chips": [
+      "Hot all the way through"
+     ],
+     "stickers": [
+      "♨️",
+      "🥘",
+      "🌡️"
+     ],
+     "say": [
+      "When you reheat cooked food, heat it until it is piping hot all the way through."
+     ]
+    },
+    {
+     "kicker": "KEY 4",
+     "head": "Mind the danger zone",
+     "chips": [
+      "Cold: 5°C or below",
+      "Hot: above 60°C"
+     ],
+     "stickers": [
+      "🌡️",
+      "🦠",
+      "❄️"
+     ],
+     "say": [
+      "Key four is keep food at safe temperatures. Germs can multiply very quickly between 5 and 60 degrees Celsius.",
+      "So keep cold food at 5 degrees or below, and keep hot food for serving above 60 degrees."
+     ]
+    },
+    {
+     "kicker": "KEY 4",
+     "head": "Watch the clock",
+     "chips": [
+      "Two hours at most",
+      "Then cool and refrigerate"
+     ],
+     "stickers": [
+      "⏰",
+      "🍛",
+      "🧊"
+     ],
+     "say": [
+      "Do not leave cooked food at room temperature for more than two hours. Cool it and put it in the fridge promptly."
+     ]
+    },
+    {
+     "kicker": "KEY 4",
+     "head": "Thaw in the fridge",
+     "chips": [
+      "Not on the counter",
+      "Do not store too long"
+     ],
+     "stickers": [
+      "🧊",
+      "🥶",
+      "📆"
+     ],
+     "say": [
+      "Do not thaw frozen food on the counter. Thaw it in the fridge.",
+      "And do not store food for too long, even in the fridge."
+     ]
+    },
+    {
+     "kicker": "ON THE MOVE",
+     "head": "Keep the cold chain",
+     "chips": [
+      "Cooler box and ice packs",
+      "Out of the sun"
+     ],
+     "stickers": [
+      "🧺",
+      "🧊",
+      "🌤️"
+     ],
+     "say": [
+      "On the way to market, carry chilled food in a cooler box with ice packs, out of the sun.",
+      "If you are not sure food stayed cold, throw it out."
+     ]
+    },
+    {
+     "kind": "recap",
+     "head": "Your Module 2 habits",
+     "chips": [
+      "Cook it through",
+      "Cold or hot, never warm",
+      "Watch the clock"
+     ],
+     "say": [
+      "Cook it through, keep it cold or keep it hot, and watch the clock.",
+      "Fill in the temperature log worksheet for a week, then take the Module 2 quiz."
+     ]
+    }
+   ]
+  },
+  {
+   "n": 3,
+   "slug": "module3",
+   "title": "Safe water, safe ingredients",
+   "sub": "Key 5 of the WHO Five Keys to Safer Food",
+   "scenes": [
+    {
+     "kind": "title",
+     "say": [
+      "This is Module 3 of SAFE TRADE. It is about the fifth key: use safe water and safe raw materials."
+     ]
+    },
+    {
+     "kicker": "KEY 5",
+     "head": "Use safe water",
+     "chips": [
+      "Cooking, drinks, ice",
+      "Washing food"
+     ],
+     "stickers": [
+      "🚰",
+      "💧",
+      "🫗"
+     ],
+     "say": [
+      "Use safe water for cooking, for drinks, for ice and for washing food.",
+      "If you are not sure the water is safe, treat it before you use it, for example by boiling it."
+     ]
+    },
+    {
+     "kicker": "KEY 5",
+     "head": "Fresh and wholesome",
+     "chips": [
+      "Choose fresh food",
+      "Wash what is eaten raw"
+     ],
+     "stickers": [
+      "🥬",
+      "🍅",
+      "🥕"
+     ],
+     "say": [
+      "Choose fresh and wholesome food. Wash fruit and vegetables in safe water, especially if they will be eaten raw."
+     ]
+    },
+    {
+     "kicker": "KEY 5",
+     "head": "Processed for safety",
+     "chips": [
+      "Pasteurised milk"
+     ],
+     "stickers": [
+      "🥛",
+      "✅",
+      "🧀"
+     ],
+     "say": [
+      "Choose foods processed for safety, such as pasteurised milk."
+     ]
+    },
+    {
+     "kicker": "KEY 5",
+     "head": "Check dates and packs",
+     "chips": [
+      "Not past its date",
+      "Reject damaged packs"
+     ],
+     "stickers": [
+      "📅",
+      "📦",
+      "🔍"
+     ],
+     "say": [
+      "Check dates and packaging. Do not use food after its expiry or use by date, and reject packs that are damaged, swollen or leaking."
+     ]
+    },
+    {
+     "kicker": "SUPPLIERS",
+     "head": "Check every delivery",
+     "chips": [
+      "Chilled food cold",
+      "Frozen food hard frozen"
+     ],
+     "stickers": [
+      "🚚",
+      "🤝",
+      "❄️"
+     ],
+     "say": [
+      "Buy from suppliers you trust, and check deliveries when they arrive. Chilled food should be cold, and frozen food should be hard frozen."
+     ]
+    },
+    {
+     "kicker": "RECORDS",
+     "head": "Write it down",
+     "chips": [
+      "What, from whom, when"
+     ],
+     "stickers": [
+      "📒",
+      "✏️",
+      "🧾"
+     ],
+     "say": [
+      "Keep a simple record of what you bought, from whom and when. If there is ever a problem, a record helps you find the cause quickly."
+     ]
+    },
+    {
+     "kind": "recap",
+     "head": "Your Module 3 habits",
+     "chips": [
+      "Safe water",
+      "Good ingredients",
+      "Simple records"
+     ],
+     "say": [
+      "Safe water, good ingredients, trusted suppliers and simple records.",
+      "Use the supplier and delivery check worksheet, then take the Module 3 quiz."
+     ]
+    }
+   ]
+  },
+  {
+   "n": 4,
+   "slug": "module4",
+   "title": "Selling food safely",
+   "sub": "People, customers and being ready for inspection",
+   "scenes": [
+    {
+     "kind": "title",
+     "say": [
+      "Welcome to Module 4 of SAFE TRADE. It brings everything together: selling food safely, looking after customers and being ready for an inspection."
+     ]
+    },
+    {
+     "kicker": "PEOPLE",
+     "head": "Sick? Stay away from food",
+     "chips": [
+      "Vomiting or diarrhoea",
+      "Fever or infected wound"
+     ],
+     "stickers": [
+      "🤒",
+      "🏠",
+      "🩹"
+     ],
+     "say": [
+      "Anyone with vomiting, diarrhoea, fever or an infected wound should stay away from preparing or serving food until they are well."
+     ]
+    },
+    {
+     "kicker": "DISPLAY",
+     "head": "Cover and protect",
+     "chips": [
+      "Covered from dust and flies",
+      "Serve with tongs"
+     ],
+     "stickers": [
+      "🍢",
+      "🪰",
+      "🥢"
+     ],
+     "say": [
+      "Keep food on display covered and protected from dust, flies and customers' hands. Use tongs or clean utensils to serve."
+     ]
+    },
+    {
+     "kicker": "CUSTOMERS",
+     "head": "Answer honestly",
+     "chips": [
+      "Check the ingredients",
+      "Never guess about allergies"
+     ],
+     "stickers": [
+      "🥜",
+      "❓",
+      "🗣️"
+     ],
+     "say": [
+      "If a customer asks what is in a dish, check the ingredients and answer honestly. A wrong guess about an allergy can be dangerous."
+     ]
+    },
+    {
+     "kicker": "CUSTOMERS",
+     "head": "Learn from complaints",
+     "chips": [
+      "Write it down",
+      "Find the cause, fix it"
+     ],
+     "stickers": [
+      "📝",
+      "🔧",
+      "🙂"
+     ],
+     "say": [
+      "Treat every complaint seriously. Write it down, find the cause and fix it, so the same problem does not happen again."
+     ]
+    },
+    {
+     "kicker": "COMPLIANCE",
+     "head": "Ready for inspection",
+     "chips": [
+      "Ask your local authority",
+      "Records in one place"
+     ],
+     "stickers": [
+      "🏪",
+      "📁",
+      "✅"
+     ],
+     "say": [
+      "Ask your local authority which permits and rules apply where you trade.",
+      "Keep your records, worksheets and certificates together, ready to show an inspector."
+     ]
+    },
+    {
+     "kind": "recap",
+     "head": "Your Module 4 habits",
+     "chips": [
+      "Healthy staff",
+      "Protected food",
+      "Honest answers"
+     ],
+     "say": [
+      "Healthy staff, protected food, honest answers and good records.",
+      "Complete the inspection readiness checklist, upload it as your assignment, and take the Module 4 quiz. Well done on finishing SAFE TRADE."
+     ]
+    }
+   ]
+  }
+ ]
+}
