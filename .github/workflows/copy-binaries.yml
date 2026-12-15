@@ -1,0 +1,27 @@
+name: copy binaries
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/copy-binaries.yml']
+permissions:
+  contents: write
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Copy verified binaries from binary-test
+        run: |
+          git fetch origin binary-test
+          git checkout origin/binary-test -- media build/assets
+          git status --short
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add media build/assets
+          git commit -m "Add Meno SAFE TRADE media binaries" || exit 0
+          git push origin HEAD:main
