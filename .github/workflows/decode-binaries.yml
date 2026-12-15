@@ -1,0 +1,26 @@
+name: decode binaries
+on:
+  push:
+    branches: [binary-test]
+    paths: ['.github/workflows/decode-binaries.yml', 'probe/**.b64']
+permissions:
+  contents: write
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: binary-test
+      - name: Decode
+        run: |
+          base64 -d probe/logo.b64 > probe/decoded.png
+          sha256sum probe/decoded.png
+          git hash-object probe/decoded.png
+      - name: Commit decoded file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add probe/decoded.png
+          git commit -m "Decode binary probe" || exit 0
+          git push origin HEAD:binary-test
