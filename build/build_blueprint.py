@@ -31,6 +31,7 @@ def blueprint(base):
         {'step': 'installPlugin', 'pluginData': {'resource': 'wordpress.org/plugins', 'slug': 'tutor'}, 'options': {'activate': True}, 'progress': {'caption': 'Installing Tutor LMS'}},
         {'step': 'mkdir', 'path': '/wordpress/wp-content/mu-plugins'},
         {'step': 'mkdir', 'path': '/wordpress/wp-content/uploads/safe-trade-media/staff'},
+        {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/learning.php', 'data': open_text(D + '/mu-plugin/learning.php').read()},
         {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/safe-trade-tools.php', 'data': mu},
     ]
     for f in media:

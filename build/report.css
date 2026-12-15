@@ -24,3 +24,9 @@
 .st-staff .st-subs,.st-staff .st-training{grid-template-columns:minmax(0,1fr)}
 .st-staff .st-table--learners tr>:first-child{min-width:110px;max-width:130px;overflow-wrap:anywhere}
 }
+.st-staff section[hidden]{display:none!important}
+.st-staff .st-tabs a[aria-current]{background:#103f34;color:#fff!important}
+.st-staff .st-kpi:last-child a{color:#643b13}
+.st-staff .st-tabs{position:static;border-bottom:1px solid #d9e4df;padding-bottom:14px}
+.st-staff .st-bar{width:clamp(70px,12vw,160px);height:10px}
+.st-staff .st-bar span{background:#157053}

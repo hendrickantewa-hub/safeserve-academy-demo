@@ -127,3 +127,62 @@ a.st-chip--link{background:#fff;box-shadow:inset 0 0 0 1.5px var(--st-leaf);}
 .st-tour li{padding:18px 22px;border-bottom:1px solid #d5e3da}
 .st-tour li:last-child{border:0}
 .st-tour li::marker,.st-tour a{font-weight:700;color:#175239}
+
+/* Learner workspace */
+.academy{--pine:#103f34;--line:#d9e4df;margin:12px auto 64px;max-width:1060px;color:var(--pine);font:1rem/1.55 system-ui,sans-serif}
+.ac-head,.ac-nav,.ac-meter,.ac-row,.ac-lesson{display:flex;align-items:center;flex-wrap:wrap;gap:12px;justify-content:space-between}
+.academy small{font-size:.75rem;letter-spacing:.13em;text-transform:uppercase;font-weight:700}
+.academy h1,.academy h2{font:normal clamp(2.1rem,4vw,3rem)/1.14 Georgia,serif;letter-spacing:-.035em;margin:6px 0 12px;color:var(--pine)}
+.academy>h2{font-size:1.85rem;margin:30px 0 16px}
+.ac-head a{font-size:.88rem}
+.academy .ac-nav{justify-content:flex-start;gap:0 28px;border-bottom:1px solid var(--line);margin:8px 0 24px}
+.academy .ac-nav a,.ac-lesson a,.academy a.ac-row{text-decoration:none!important;color:var(--pine);font-weight:600}
+.academy .ac-nav a{padding:12px 0;border-bottom:3px solid transparent;color:#53675f}
+.academy .ac-nav a:is([aria-current],:hover){color:#10503c;border-color:#167055}
+.ac-banner{background:var(--pine);color:white;display:grid;grid-template-columns:1.45fr 1fr;overflow:hidden;border-radius:16px}
+.ac-banner>div{padding:clamp(24px,4vw,44px)}
+.ac-banner small{color:#ffda91}
+.ac-banner h2{color:white;margin:10px 0}
+.ac-banner p{color:#e5f0eb;margin:0 0 22px}
+.ac-banner a.st-btn{background:#ffd17b;color:#12372d!important}
+.ac-banner a.st-btn:hover{background:#ffe2aa}
+.ac-banner img{width:100%;height:100%;min-height:0;max-height:345px;object-fit:cover;object-position:50% 40%;align-self:center}
+.ac-meter{margin:24px 0;font-size:.95rem}
+.ac-meter progress{width:100%;height:10px;accent-color:#197454;border-radius:8px;overflow:hidden;border:none;background:#e1ebe6}
+.ac-meter progress::-webkit-progress-bar{background:#e1ebe6}
+.ac-meter progress::-webkit-progress-value{background:#197454}
+.ac-unit{border:1px solid var(--line);border-radius:12px;background:white;margin:12px 0;overflow:hidden}
+.ac-unit summary{display:grid;grid-template-columns:auto 1fr auto auto;gap:16px;align-items:center;cursor:pointer;list-style:none;padding:18px 22px}
+.ac-unit summary::-webkit-details-marker{display:none}
+.ac-unit summary b{background:#e0eee7;color:#174e38;width:40px;height:40px;border-radius:10px;display:grid;place-items:center}
+.ac-unit summary:after{content:"+";font-size:1.35rem}
+.ac-unit[open] summary:after{content:"−"}
+.ac-unit[open] summary,.ac-unit summary:hover,.academy .ac-row:hover{background:#f1f7f3}
+.ac-row,.ac-unit p{padding:14px 22px 14px 78px;border-top:1px solid var(--line);margin:0}
+.ac-row em,.ac-unit summary span{font:normal .9rem/1.45 system-ui;color:#476256}
+.academy :is(a,summary):focus-visible,.ac-lesson a:focus-visible{outline:3px solid #c66b20;outline-offset:-3px}
+.ac-lesson{background:#edf5ef;padding:14px 18px;border-radius:10px;margin-bottom:18px;font-size:.92rem;color:#174a2b}
+.ac-lesson a:hover{text-decoration:underline!important}
+.st-transcript,.st-worksheet{scroll-margin-top:90px}
+.st-transcript:target,.st-worksheet:target{outline:2px solid #387758}
+.st-video video{max-height:68vh}
+@media(max-width:680px){
+.academy .ac-nav{gap:0 16px;font-size:.9rem}
+.academy .ac-nav a{padding:10px 0}
+.ac-banner{grid-template-columns:1fr}
+.ac-banner img{display:none}
+.ac-unit summary{grid-template-columns:auto 1fr auto;gap:3px 12px;padding:14px}
+.ac-unit summary b{grid-row:1/3}
+.ac-unit summary span{grid-column:2}
+.ac-unit summary:after{grid-column:3;grid-row:1/3}
+.ac-row,.ac-unit p{padding:14px;font-size:.94rem}
+.ac-lesson{gap:10px;font-size:.85rem}
+.ac-lesson span{order:-1;width:100%}
+}
+@media(max-width:520px){
+.academy .ac-nav{gap:0 6px;justify-content:space-between;font-size:clamp(.75rem,3.25vw,.89rem)}
+.academy .ac-nav a{padding:14px 0}
+}
+@media(max-width:359px){
+.academy .ac-nav{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}
+}

@@ -251,7 +251,7 @@ $ss_video_block = function ( $n, $title, array $transcript ) use ( $ss_media ) {
 	$html .= '</video>';
 	$html .= '<figcaption><span class="st-chip">Captions built in</span> <span class="st-chip">' . esc_html( $len ) . '</span> <span class="st-chip">' . esc_html( $size ) . ' of data</span> <a class="st-chip st-chip--link" href="' . esc_url( st_media_url( 'safe-trade-module' . $n . '.mp4' ) ) . '" download>Save video for offline</a></figcaption>';
 	$html .= '</figure>';
-	$html .= '<details class="st-transcript"><summary>Read the video transcript</summary><p>' . esc_html( implode( ' ', $transcript ) ) . '</p></details>';
+	$html .= '<details class="st-transcript" id="transcript"><summary>Read the video transcript</summary><p>' . esc_html( implode( ' ', $transcript ) ) . '</p></details>';
 	return $html;
 };
 
@@ -259,7 +259,7 @@ $ss_ws_block = function ( $n ) use ( $ss_ws ) {
 	if ( ! $ss_ws[ $n ]['url'] ) {
 		return '';
 	}
-	return '<div class="st-worksheet"><p><strong>Worksheet: ' . esc_html( $ss_ws[ $n ][0] ) . '</strong><br>One printable page (PDF, ' . esc_html( size_format( strlen( $ss_ws[ $n ][2] ), 0 ) ) . '). Print it, or copy it into a notebook.</p><p><a class="st-btn" href="' . esc_url( $ss_ws[ $n ]['url'] ) . '" download>Download the worksheet</a></p></div>';
+	return '<div class="st-worksheet" id="worksheet"><p><strong>Worksheet: ' . esc_html( $ss_ws[ $n ][0] ) . '</strong><br>One printable page (PDF, ' . esc_html( size_format( strlen( $ss_ws[ $n ][2] ), 0 ) ) . '). Print it, or copy it into a notebook.</p><p><a class="st-btn" href="' . esc_url( $ss_ws[ $n ]['url'] ) . '" download>Download the worksheet</a></p></div>';
 };
 
 $ss_sample_note = '<p class="st-sample-note">Sample lesson written for this concept demo from the WHO <em>Five Keys to Safer Food</em>. Meno&#8217;s approved recordings and materials replace it on the live platform.</p>';
@@ -335,7 +335,8 @@ $ss_modules = array(
 $ss_built = array();
 foreach ( $ss_modules as $ss_n => $ss_m ) {
 	$ss_t  = $ss_topic( $ss_m['topic'][0], $ss_m['topic'][1], $ss_n );
-	$ss_c  = $ss_video_block( $ss_n, $ss_m['video'], $ss_transcript( $ss_n ) );
+	$ss_nav = '<nav class="ac-lesson" aria-label="Lesson tools"><a href="' . esc_url( add_query_arg( 'learning', 'modules', home_url('/') ) ) . '">← Modules</a><span>Module ' . (int) $ss_n . ' of ' . count($ss_modules) . '</span><a href="#transcript">Transcript</a><a href="#worksheet">Worksheet</a></nav>';
+    $ss_c  = $ss_nav . $ss_video_block( $ss_n, $ss_m['video'], $ss_transcript( $ss_n ) );
 	$ss_c .= '<h3 class="st-lesson-intro">In this lesson</h3>' . $ss_m['body'] . $ss_ws_block( $ss_n ) . $ss_sample_note;
 	$ss_l  = $ss_lesson( $ss_t, $ss_m['lesson'][0], $ss_m['lesson'][1], $ss_c, 1 );
 	if ( $ss_ws[ $ss_n ]['id'] ) {
@@ -373,6 +374,7 @@ foreach ( $ss_media as $ss_i ) {
 }
 
 $ss_photo = safetrade_add_media( 'kitchen.jpg', base64_decode( '__KITCHEN_B64__' ), 'Rinsing tomatoes under running water' );
+update_option( 'st_kitchen_photo', $ss_photo );
 $ss_skills = array(
     1 => 'Set up a clean work area and keep raw food away from cooked food.',
     2 => 'Check cooking temperatures and know when to chill leftovers.',
@@ -461,9 +463,9 @@ update_option( 'page_on_front', $ss_page_ids['home'] );
 $ss_menu_id = wp_create_nav_menu( 'SAFE TRADE main menu' );
 if ( ! is_wp_error( $ss_menu_id ) ) {
 	$ss_items = array(
-		array( 'Home', 'page', $ss_page_ids['home'] ),
+		array( 'My learning', 'page', $ss_page_ids['home'] ),
 		array( 'Course', tutor()->course_post_type, $ss_course_id ),
-		array( 'My learning', 'page', $ss_dashboard_id ),
+		array( 'My account', 'page', $ss_dashboard_id ),
 		array( 'About', 'page', $ss_page_ids['about'] ),
 		array( 'Staff area', 'page', $ss_page_ids['staff-area'] ),
 		array( 'Demo guide', 'page', $ss_page_ids['demo-guide'] ),

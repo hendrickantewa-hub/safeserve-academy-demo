@@ -40,3 +40,11 @@ See the Demo guide page on the site. Demo passwords are for this throwaway Playg
 ## Rebuild after changes
 
 Edit the parts in `build/` (never `setup.php` directly), then run `python3 build/build_blueprint.py local`. It regenerates `setup.php`, `blueprint.local.json` and `blueprint.json`.
+
+## Learning workspace
+
+The demo opens in administrator preview. Use **Demo guide** to try an enrolled account. Selma starts with seven finished activities and her next quiz in Module 3. Guests and learners awaiting enrolment see the public course introduction.
+
+The workspace in `mu-plugin/learning.php` reads the signed-in learner's records. Each lesson completion, submitted quiz attempt and assignment submission counts as one activity. This activity count is separate from passing a quiz, receiving feedback or earning course completion. Resources links to the printable PDFs, captioned videos and lesson transcripts. Staff can link directly to a report section using its URL fragment.
+
+To rebuild, install Pillow in your Python environment and run `python build/build_blueprint.py local`. Both blueprints embed the two PHP plugins. Start the media server with `python build/cors_server.py` before using the local blueprint. The generated kitchen photograph in `build/assets/kitchen.jpg` is illustrative.

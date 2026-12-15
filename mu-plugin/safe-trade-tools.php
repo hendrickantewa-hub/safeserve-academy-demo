@@ -798,7 +798,7 @@ function st_render_staff_area() {
 		<div class="st-kpi"><span class="st-kpi__n"><?php echo (int) $s['enrolled']; ?></span><span>Learners enrolled</span></div>
 		<div class="st-kpi"><span class="st-kpi__n"><?php echo (int) $s['avg']; ?>%</span><span>Average progress</span></div>
 		<div class="st-kpi"><span class="st-kpi__n"><?php echo $s['enrolled'] ? (int) round( 100 * $s['completed'] / $s['enrolled'] ) : 0; ?>%</span><span>Course completion rate (<?php echo (int) $s['completed']; ?> of <?php echo (int) $s['enrolled']; ?>)</span></div>
-		<div class="st-kpi"><span class="st-kpi__n"><?php echo (int) $s['waiting']; ?></span><span>Assignments awaiting review</span></div>
+		<div class="st-kpi"><span class="st-kpi__n"><?php echo (int) $s['waiting']; ?></span><a href="#st-assignments">Assignments awaiting review →</a></div>
 	</div>
 	<div class="st-scroll"><table class="st-table"><thead><tr><th>Module</th><th>Module completion rate</th><th>Average best quiz score</th><th>Average time per learner</th></tr></thead><tbody>
 	<?php foreach ( $s['mod'] as $n => $m ) : ?>
@@ -909,6 +909,23 @@ function st_render_staff_area() {
 	</div>
 	<p class="st-small">The CSV opens in Excel, Google Sheets or LibreOffice: one row per learner with enrolment, progress, completion, time per module, best quiz score per module and assignment status. The ZIP holds every lesson as a web page, quiz questions as spreadsheets, worksheets, videos and caption files, ready to share with STREAMING.</p>
 	</section>
+    <script>
+    (() => {
+        const staff = document.currentScript.closest('.st-staff');
+        const links = [...staff.querySelectorAll('.st-tabs a')];
+        function showSection() {
+            const current = links.find(link => link.hash === location.hash) || links[0];
+            for (const link of links) {
+                const section = staff.querySelector(link.hash);
+                section.hidden = current !== link;
+                if (current === link) link.setAttribute('aria-current', 'location');
+                else link.removeAttribute('aria-current');
+            }
+        }
+        showSection();
+        window.addEventListener('hashchange', showSection);
+    })();
+    </script>
 	</div>
 	<?php
 	return ob_get_clean();
