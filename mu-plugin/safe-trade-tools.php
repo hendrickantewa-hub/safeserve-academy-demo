@@ -228,6 +228,29 @@ add_action(
 	9999
 );
 
+/*
+ * Tutor's score circles count up from 0 to the real result over one second (the "animated" option of its
+ * Progress component). A screenshot, a slow phone or a background tab catches a passing value, so a 4 of 5
+ * (80%) attempt could read 11%. Render every Tutor circle at its final value instead.
+ */
+add_action(
+	'template_redirect',
+	function () {
+		if ( is_admin() || wp_doing_ajax() || ! function_exists( 'tutor' ) ) {
+			return;
+		}
+		ob_start(
+			function ( $html ) {
+				if ( false === strpos( (string) $html, 'tutorStatics' ) ) {
+					return $html;
+				}
+				return str_replace( array( '&quot;animated&quot;:true', '"animated":true' ), array( '&quot;animated&quot;:false', '"animated":false' ), $html );
+			}
+		);
+	},
+	0
+);
+
 /* =========================================================================
  * 3. Time spent per module (lesson and quiz pages, only while the page is in use)
  * ====================================================================== */
@@ -309,15 +332,92 @@ function st_submissions( $args = array() ) {
 	return get_posts( $q );
 }
 
-function st_status_label( $sub ) {
+/**
+ * Assessment result of one submission, kept apart from activity progress.
+ * key: awaiting (submitted, not marked yet), passed, resubmit (marked below the pass mark) or marked (no pass mark set).
+ */
+function st_assessment( $sub ) {
+	$lid   = (int) get_post_meta( $sub->ID, '_st_lesson', true );
+	$total = (int) get_post_meta( $lid, '_st_total_marks', true );
+	$total = $total ? $total : 10;
+	$pass  = (int) get_post_meta( $lid, '_st_pass_marks', true );
+	$out   = array( 'key' => 'awaiting', 'label' => 'Awaiting review', 'marks' => null, 'total' => $total, 'pass' => $pass );
 	if ( 'graded' === get_post_meta( $sub->ID, '_st_status', true ) ) {
-		$marks = (int) get_post_meta( $sub->ID, '_st_marks', true );
-		$total = (int) get_post_meta( (int) get_post_meta( $sub->ID, '_st_lesson', true ), '_st_total_marks', true );
-		$total = $total ? $total : 10;
-		$pass  = (int) get_post_meta( (int) get_post_meta( $sub->ID, '_st_lesson', true ), '_st_pass_marks', true );
-		return sprintf( 'Marked: %d of %d%s', $marks, $total, $pass ? ( $marks >= $pass ? ', passed' : ', not yet passed' ) : '' );
+		$out['marks'] = (int) get_post_meta( $sub->ID, '_st_marks', true );
+		if ( ! $pass ) {
+			$out['key']   = 'marked';
+			$out['label'] = 'Marked';
+		} elseif ( $out['marks'] >= $pass ) {
+			$out['key']   = 'passed';
+			$out['label'] = 'Passed';
+		} else {
+			$out['key']   = 'resubmit';
+			$out['label'] = 'Resubmission required';
+		}
 	}
-	return 'Awaiting review';
+	return $out;
+}
+
+function st_status_label( $sub ) {
+	$a = st_assessment( $sub );
+	return null === $a['marks'] ? $a['label'] : sprintf( '%s: %d of %d', $a['label'], $a['marks'], $a['total'] );
+}
+
+/** Badge markup for an assessment result. */
+function st_status_badge( $sub ) {
+	$a = st_assessment( $sub );
+	return '<span class="st-badge st-badge--' . esc_attr( $a['key'] ) . '">' . esc_html( st_status_label( $sub ) ) . '</span>';
+}
+
+/** Every file attached to a submission (several photos or one document). */
+function st_sub_files( $sub_id ) {
+	$files = array_filter( array_map( 'absint', (array) get_post_meta( $sub_id, '_st_files', true ) ) );
+	if ( ! $files ) {
+		$one   = (int) get_post_meta( $sub_id, '_st_file', true );
+		$files = $one ? array( $one ) : array();
+	}
+	return array_values( $files );
+}
+
+/** Photo thumbnails and file links for a submission. */
+function st_sub_files_html( $sub_id ) {
+	$files = st_sub_files( $sub_id );
+	if ( ! $files ) {
+		return '';
+	}
+	$photos = array();
+	$docs   = array();
+	foreach ( $files as $att ) {
+		$url = wp_get_attachment_url( $att );
+		if ( ! $url ) {
+			continue;
+		}
+		if ( wp_attachment_is_image( $att ) ) {
+			$thumb    = wp_get_attachment_image_url( $att, 'medium' );
+			$photos[] = array( $att, $url, $thumb ? $thumb : $url );
+		} else {
+			$docs[] = '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . esc_html( st_file_label( $att ) ) . '</a>';
+		}
+	}
+	$out = '';
+	if ( $photos ) {
+		$n    = count( $photos );
+		$out .= '<p class="st-small">' . esc_html( 1 === $n ? '1 photo' : $n . ' photos' ) . '</p><ul class="st-thumbs">';
+		foreach ( $photos as $i => $ph ) {
+			$label = 'Photo ' . ( $i + 1 ) . ' of ' . $n;
+			$out  .= '<li><a href="' . esc_url( $ph[1] ) . '" target="_blank" rel="noopener" title="' . esc_attr( $label ) . '"><img src="' . esc_url( $ph[2] ) . '" alt="' . esc_attr( $label ) . '" loading="lazy" width="96" height="96"></a></li>';
+		}
+		$out .= '</ul>';
+	}
+	if ( $docs ) {
+		$out .= '<p>' . implode( '<br>', $docs ) . '</p>';
+	}
+	return $out;
+}
+
+/** Largest number of files in one submission. */
+function st_max_files() {
+	return 10;
 }
 
 add_shortcode(
@@ -333,24 +433,25 @@ add_shortcode(
 			return ob_get_clean();
 		}
 		if ( isset( $_GET['st_submitted'] ) ) {
-			echo '<p class="st-ok" role="status">Thank you. Your file was uploaded and is waiting for review.</p>';
+			$sent = max( 1, absint( $_GET['st_submitted'] ) );
+			echo '<p class="st-ok" role="status">Submitted. ' . esc_html( 1 === $sent ? 'Your file was uploaded' : 'Your ' . $sent . ' files were uploaded' ) . ' and are now awaiting review.</p>';
 		}
 		if ( isset( $_GET['st_error'] ) ) {
 			echo '<p class="st-err" role="alert">' . esc_html( sanitize_text_field( wp_unslash( $_GET['st_error'] ) ) ) . '</p>';
 		}
 		$mine = st_submissions( array( 'user' => get_current_user_id(), 'lesson' => $lesson_id ) );
 		if ( $mine ) {
+			$latest = st_assessment( $mine[0] );
+			if ( 'resubmit' === $latest['key'] ) {
+				echo '<p class="st-err st-resubmit" role="alert"><strong>Resubmission required.</strong> Your latest mark is ' . (int) $latest['marks'] . ' of ' . (int) $latest['total'] . ' and the pass mark is ' . (int) $latest['pass'] . '. Read the feedback, then upload an improved version below.</p>';
+			}
 			echo '<ul class="st-sublist">';
 			foreach ( $mine as $s ) {
-				$file = (int) get_post_meta( $s->ID, '_st_file', true );
-				$fb   = get_post_meta( $s->ID, '_st_feedback', true );
-				echo '<li><strong>' . esc_html( get_the_date( 'j F Y, H:i', $s ) ) . '</strong>: ';
-				if ( $file ) {
-					echo '<a href="' . esc_url( wp_get_attachment_url( $file ) ) . '" target="_blank" rel="noopener">' . esc_html( st_file_label( $file ) ) . '</a> ';
-				}
-				echo '<span class="st-badge">' . esc_html( st_status_label( $s ) ) . '</span>';
+				$fb = get_post_meta( $s->ID, '_st_feedback', true );
+				echo '<li><strong>Submitted ' . esc_html( get_the_date( 'j F Y, H:i', $s ) ) . '</strong> ' . st_status_badge( $s ); // phpcs:ignore
+				echo st_sub_files_html( $s->ID ); // phpcs:ignore
 				if ( $fb ) {
-					echo '<br><em>Feedback: ' . esc_html( $fb ) . '</em>';
+					echo '<em>Feedback: ' . esc_html( $fb ) . '</em>';
 				}
 				echo '</li>';
 			}
@@ -358,17 +459,93 @@ add_shortcode(
 		}
 		$max = size_format( st_max_upload() );
 		?>
-		<form class="st-upload" method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<form class="st-upload" method="post" enctype="multipart/form-data" data-max="<?php echo (int) st_max_upload(); ?>" data-count="<?php echo (int) st_max_files(); ?>" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 			<input type="hidden" name="action" value="st_submit">
 			<input type="hidden" name="lesson" value="<?php echo esc_attr( $lesson_id ); ?>">
 			<?php wp_nonce_field( 'st_submit_' . $lesson_id, 'st_nonce' ); ?>
-			<p><label for="st-file"><strong>Your file</strong> (photo, PDF or Word document, up to <?php echo esc_html( $max ); ?>)</label><br>
-			<input id="st-file" type="file" name="st_file" accept=".jpg,.jpeg,.png,.pdf,.docx,image/*" required></p>
+			<p><label for="st-file"><strong>Your photos or file</strong> (choose several photos at once, or one PDF or Word document; up to <?php echo (int) st_max_files(); ?> files, <?php echo esc_html( $max ); ?> each)</label><br>
+			<input id="st-file" type="file" name="st_files[]" accept="image/*,.jpg,.jpeg,.png,.pdf,.docx" multiple required></p>
+			<p class="st-small st-upload-status" role="status" aria-live="polite"></p>
+			<ul class="st-previews" aria-label="Files ready to upload"></ul>
 			<p><label for="st-note"><strong>Short note</strong> (optional)</label><br>
 			<textarea id="st-note" name="st_note" rows="3" maxlength="1500" placeholder="What did you change, and why?"></textarea></p>
 			<p><button type="submit" class="st-btn">Upload assignment</button></p>
-			<p class="st-small">Tip for slow connections: a photo of your worksheet is usually smaller than a scan. Please do not include customers&#8217; or staff faces.</p>
+			<p class="st-small">Photos are made smaller on your phone before they upload, so you do not need to make a PDF. Please do not include customers&#8217; or staff faces.</p>
 		</form>
+		<script>
+		(() => {
+			const form = document.currentScript.previousElementSibling;
+			const input = form.querySelector('input[type=file]');
+			const list = form.querySelector('.st-previews');
+			const status = form.querySelector('.st-upload-status');
+			const button = form.querySelector('button[type=submit]');
+			if (!window.DataTransfer || !HTMLCanvasElement.prototype.toBlob) return;
+			const LONG_EDGE = 1600, QUALITY = 0.8, MAX_BYTES = +form.dataset.max, MAX_FILES = +form.dataset.count;
+			let items = [];
+			const size = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+			async function decode(file) {
+				try { return await createImageBitmap(file); } catch (e) {
+					const img = new Image(); img.src = URL.createObjectURL(file);
+					try { await img.decode(); return img; } catch (e2) { return null; }
+				}
+			}
+			async function shrink(file) {
+				if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+				const pic = await decode(file);
+				if (!pic) return file;
+				const w = pic.naturalWidth || pic.width, h = pic.naturalHeight || pic.height;
+				const scale = Math.min(1, LONG_EDGE / Math.max(w, h));
+				const canvas = document.createElement('canvas');
+				canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+				const ctx = canvas.getContext('2d');
+				ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+				ctx.drawImage(pic, 0, 0, canvas.width, canvas.height);
+				if (pic.close) pic.close();
+				const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', QUALITY));
+				if (!blob || blob.size >= file.size) return file;
+				return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg', lastModified: Date.now() });
+			}
+			function render() {
+				list.replaceChildren();
+				let total = 0, problem = '';
+				items.forEach((it, i) => {
+					total += it.file.size;
+					if (it.file.size > MAX_BYTES) problem = it.file.name + ' is still larger than ' + size(MAX_BYTES) + '.';
+					const li = document.createElement('li');
+					if (it.url) { const img = document.createElement('img'); img.src = it.url; img.alt = 'Preview of photo ' + (i + 1); li.append(img); }
+					const text = document.createElement('span');
+					text.className = 'st-small';
+					text.textContent = it.file.size < it.original ? 'Reduced from ' + size(it.original) + ' to ' + size(it.file.size) : it.file.name + ', ' + size(it.file.size);
+					text.dataset.before = it.original; text.dataset.after = it.file.size;
+					const remove = document.createElement('button');
+					remove.type = 'button'; remove.className = 'st-remove'; remove.textContent = 'Remove';
+					remove.setAttribute('aria-label', 'Remove file ' + (i + 1));
+					remove.addEventListener('click', () => { if (it.url) URL.revokeObjectURL(it.url); items.splice(i, 1); sync(); });
+					li.append(text, remove);
+					list.append(li);
+				});
+				status.textContent = problem || (items.length ? items.length + (items.length === 1 ? ' file' : ' files') + ' ready, ' + size(total) + ' in total.' : '');
+				button.disabled = !!problem;
+			}
+			function sync() {
+				const dt = new DataTransfer();
+				items.forEach(it => dt.items.add(it.file));
+				input.files = dt.files;
+				render();
+			}
+			input.addEventListener('change', async () => {
+				const picked = [...input.files];
+				button.disabled = true;
+				status.textContent = 'Preparing your photos.';
+				for (const file of picked) {
+					if (items.length >= MAX_FILES) { status.textContent = 'You can send up to ' + MAX_FILES + ' files at once.'; break; }
+					const out = await shrink(file);
+					items.push({ file: out, original: file.size, url: out.type.startsWith('image/') ? URL.createObjectURL(out) : '' });
+				}
+				sync();
+			});
+		})();
+		</script>
 		<?php
 		echo '</div>';
 		return ob_get_clean();
@@ -392,15 +569,43 @@ add_action(
 		if ( ! $lesson_id || ! get_post_meta( $lesson_id, '_st_assignment', true ) ) {
 			$fail( 'This page does not take assignments.' );
 		}
-		if ( empty( $_FILES['st_file']['name'] ) || ! empty( $_FILES['st_file']['error'] ) ) {
+		// One entry per chosen file, from st_files[] (several photos) or the older single st_file field.
+		$files = array();
+		foreach ( array( 'st_files', 'st_file' ) as $field ) {
+			if ( empty( $_FILES[ $field ]['name'] ) ) {
+				continue;
+			}
+			$f = $_FILES[ $field ]; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+			foreach ( (array) $f['name'] as $i => $name ) {
+				if ( '' === (string) $name ) {
+					continue;
+				}
+				$files[] = array(
+					'name'     => is_array( $f['name'] ) ? $f['name'][ $i ] : $f['name'],
+					'type'     => is_array( $f['type'] ) ? $f['type'][ $i ] : $f['type'],
+					'tmp_name' => is_array( $f['tmp_name'] ) ? $f['tmp_name'][ $i ] : $f['tmp_name'],
+					'error'    => (int) ( is_array( $f['error'] ) ? $f['error'][ $i ] : $f['error'] ),
+					'size'     => (int) ( is_array( $f['size'] ) ? $f['size'][ $i ] : $f['size'] ),
+				);
+			}
+		}
+		if ( ! $files ) {
 			$fail( 'The file did not arrive. Please choose a file and try again.' );
 		}
-		if ( (int) $_FILES['st_file']['size'] > st_max_upload() ) {
-			$fail( 'That file is too large. Please send a smaller photo or PDF.' );
+		if ( count( $files ) > st_max_files() ) {
+			$fail( 'Please send up to ' . st_max_files() . ' files at once.' );
 		}
-		$check = wp_check_filetype_and_ext( $_FILES['st_file']['tmp_name'], $_FILES['st_file']['name'], st_allowed_mimes() );
-		if ( empty( $check['ext'] ) ) {
-			$fail( 'Please upload a photo (JPG or PNG), a PDF or a Word document.' );
+		foreach ( $files as $f ) {
+			if ( $f['error'] ) {
+				$fail( 'A file did not arrive. Please choose your files and try again.' );
+			}
+			if ( $f['size'] > st_max_upload() ) {
+				$fail( 'That file is too large. Please send a smaller photo or PDF.' );
+			}
+			$check = wp_check_filetype_and_ext( $f['tmp_name'], $f['name'], st_allowed_mimes() );
+			if ( empty( $check['ext'] ) ) {
+				$fail( 'Please upload photos (JPG or PNG), a PDF or a Word document.' );
+			}
 		}
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/media.php';
@@ -414,13 +619,23 @@ add_action(
 				'post_title'  => $user->display_name . ' | ' . get_the_title( $lesson_id ),
 			)
 		);
-		$att = media_handle_upload( 'st_file', $sub, array(), array( 'test_form' => false, 'mimes' => st_allowed_mimes() ) );
-		if ( is_wp_error( $att ) ) {
-			wp_delete_post( $sub, true );
-			$fail( 'Upload failed: ' . $att->get_error_message() );
+		$atts = array();
+		foreach ( $files as $f ) {
+			$_FILES['st_one'] = $f;
+			$att              = media_handle_upload( 'st_one', $sub, array(), array( 'test_form' => false, 'mimes' => st_allowed_mimes() ) );
+			if ( is_wp_error( $att ) ) {
+				foreach ( $atts as $done ) {
+					wp_delete_attachment( $done, true );
+				}
+				wp_delete_post( $sub, true );
+				$fail( 'Upload failed: ' . $att->get_error_message() );
+			}
+			$atts[] = (int) $att;
 		}
+		unset( $_FILES['st_one'] );
 		update_post_meta( $sub, '_st_lesson', $lesson_id );
-		update_post_meta( $sub, '_st_file', $att );
+		update_post_meta( $sub, '_st_file', $atts[0] );
+		update_post_meta( $sub, '_st_files', $atts );
 		update_post_meta( $sub, '_st_note', sanitize_textarea_field( wp_unslash( $_POST['st_note'] ?? '' ) ) );
 		update_post_meta( $sub, '_st_status', 'submitted' );
 		update_user_meta( $user->ID, '_st_last_seen', time() );
@@ -430,7 +645,7 @@ add_action(
 		} elseif ( function_exists( 'tutor_utils' ) && method_exists( tutor_utils(), 'mark_lesson_complete' ) ) {
 			tutor_utils()->mark_lesson_complete( $lesson_id, $user->ID );
 		}
-		wp_safe_redirect( add_query_arg( 'st_submitted', 1, $back ) . '#st-assign' );
+		wp_safe_redirect( add_query_arg( 'st_submitted', count( $atts ), $back ) . '#st-assign' );
 		exit;
 	}
 );
@@ -464,6 +679,37 @@ add_action(
  * 5. Reporting data
  * ====================================================================== */
 
+/**
+ * Tutor saves quiz attempt times as site clock text (Windhoek wall clock) and lesson completions as
+ * tutor_time(), which is Unix time plus the site offset. Reading either as UTC moved staff times two hours late.
+ * These turn both into real Unix time, so wp_date() shows the same clock time the learner saw.
+ */
+function st_site_mysql_to_ts( $mysql ) {
+	if ( ! $mysql || 0 === strpos( (string) $mysql, '0000' ) ) {
+		return 0;
+	}
+	$d = date_create_immutable( (string) $mysql, wp_timezone() );
+	return $d ? $d->getTimestamp() : 0;
+}
+
+function st_tutor_ts( $shifted ) {
+	$shifted = (int) $shifted;
+	if ( ! $shifted ) {
+		return 0;
+	}
+	return $shifted - wp_timezone()->getOffset( new DateTimeImmutable( '@' . $shifted ) );
+}
+
+/** "Windhoek time, UTC+2" for labels, written without a minus sign. */
+function st_tz_label() {
+	$tz   = wp_timezone();
+	$name = $tz->getName();
+	$city = false !== strpos( $name, '/' ) ? substr( $name, strrpos( $name, '/' ) + 1 ) : $name;
+	$off  = $tz->getOffset( new DateTimeImmutable( 'now', $tz ) ) / HOUR_IN_SECONDS;
+	$num  = rtrim( rtrim( number_format( abs( $off ), 2, '.', '' ), '0' ), '.' );
+	return str_replace( '_', ' ', $city ) . ' time, UTC' . ( $off < 0 ? ' minus ' . $num : '+' . $num );
+}
+
 function st_minutes( $secs ) {
 	return (int) round( $secs / 60 );
 }
@@ -477,7 +723,7 @@ function st_report() {
 	}
 	$enrolments = $wpdb->get_results(
 		$wpdb->prepare(
-			"SELECT ID, post_author, post_date FROM {$wpdb->posts} WHERE post_type = %s AND post_status = %s AND post_parent = %d ORDER BY post_date ASC",
+			"SELECT ID, post_author, post_date_gmt FROM {$wpdb->posts} WHERE post_type = %s AND post_status = %s AND post_parent = %d ORDER BY post_date ASC",
 			tutor()->enrollment_post_type,
 			'completed',
 			$course_id
@@ -490,7 +736,7 @@ function st_report() {
 		if ( ! $user ) {
 			continue;
 		}
-		$enrolled_ts = strtotime( $e->post_date . ' UTC' );
+		$enrolled_ts = (int) strtotime( $e->post_date_gmt . ' UTC' );
 		$last        = max( $enrolled_ts, (int) get_user_meta( $uid, '_st_last_seen', true ) );
 		$r           = array(
 			'user'      => $user,
@@ -505,12 +751,17 @@ function st_report() {
 			'graded'    => 0,
 			'waiting'   => 0,
 		);
+		$latest = array();
+		foreach ( st_submissions( array( 'user' => $uid ) ) as $s ) {
+			$latest[ (int) get_post_meta( $s->ID, '_st_lesson', true ) ] ??= st_assessment( $s )['key'];
+		}
+		$r['assess'] = $latest;
 		$attempts = $wpdb->get_results( $wpdb->prepare( "SELECT quiz_id, total_marks, earned_marks, attempt_ended_at FROM {$wpdb->prefix}tutor_quiz_attempts WHERE user_id = %d AND course_id = %d AND attempt_status != %s", $uid, $course_id, 'attempt_started' ) );
 		$best     = array();
 		foreach ( $attempts as $a ) {
 			$pct                   = $a->total_marks > 0 ? round( $a->earned_marks * 100 / $a->total_marks ) : 0;
 			$best[ $a->quiz_id ]   = max( $best[ $a->quiz_id ] ?? 0, $pct );
-			$last                  = max( $last, (int) strtotime( $a->attempt_ended_at . ' UTC' ) );
+			$last                  = max( $last, st_site_mysql_to_ts( $a->attempt_ended_at ) );
 		}
 		foreach ( $modules as $m ) {
 			$r['time'][ $m['n'] ] = (int) get_user_meta( $uid, '_st_time_' . $m['id'], true );
@@ -524,16 +775,21 @@ function st_report() {
 			$done                 = true;
 			foreach ( array_merge( $m['lessons'], $m['assignments'] ) as $lid ) {
 				++$r['lessons_t'];
-				$ts = get_user_meta( $uid, '_tutor_completed_lesson_id_' . $lid, true );
+				$ts = st_tutor_ts( get_user_meta( $uid, '_tutor_completed_lesson_id_' . $lid, true ) );
 				if ( $ts ) {
 					++$r['lessons'];
-					$last = max( $last, (int) $ts );
+					$last = max( $last, $ts );
 				} else {
 					$done = false;
 				}
 			}
 			foreach ( $m['quizzes'] as $qid ) {
 				if ( ! isset( $best[ $qid ] ) ) {
+					$done = false;
+				}
+			}
+			foreach ( $m['assignments'] as $aid ) {
+				if ( 'resubmit' === ( $latest[ $aid ] ?? '' ) ) {
 					$done = false;
 				}
 			}
@@ -559,12 +815,23 @@ function st_report() {
 		'waiting'    => array_sum( array_column( $rows, 'waiting' ) ),
 		'submitted'  => array_sum( array_column( $rows, 'sub' ) ),
 		'mod'        => array(),
+		'assess'     => array( 'awaiting' => 0, 'passed' => 0, 'resubmit' => 0, 'marked' => 0 ),
+		'bands'      => array( 0, 0, 0, 0 ),
 	);
+	foreach ( $rows as $r ) {
+		foreach ( $r['assess'] as $key ) {
+			++$summary['assess'][ $key ];
+		}
+		$p = (int) $r['percent'];
+		++$summary['bands'][ $p >= 100 ? 3 : ( $p >= 50 ? 2 : ( $p > 0 ? 1 : 0 ) ) ];
+	}
 	foreach ( $modules as $m ) {
 		$scores = array_filter( array_map( function ( $r ) use ( $m ) { return $r['quiz'][ $m['n'] ]; }, $rows ), function ( $v ) { return null !== $v; } );
 		$times  = array_filter( array_map( function ( $r ) use ( $m ) { return $r['time'][ $m['n'] ]; }, $rows ) );
 		$summary['mod'][ $m['n'] ] = array(
 			'title'     => $m['title'],
+			'n'         => $m['n'],
+			'pass'      => st_quiz_pass_mark( $m ),
 			'done_rate' => $n ? round( 100 * count( array_filter( $rows, function ( $r ) use ( $m ) { return $r['mod_done'][ $m['n'] ]; } ) ) / $n ) : 0,
 			'avg_quiz'  => $scores ? round( array_sum( $scores ) / count( $scores ) ) : null,
 			'avg_time'  => $times ? st_minutes( array_sum( $times ) / count( $times ) ) : 0,
@@ -573,12 +840,22 @@ function st_report() {
 	return array( 'rows' => $rows, 'modules' => $modules, 'summary' => $summary );
 }
 
+/** Tutor pass mark (percent) of the first quiz in a module, or null. */
+function st_quiz_pass_mark( $m ) {
+	$quiz = (int) ( $m['quizzes'][0] ?? 0 );
+	if ( ! $quiz || ! function_exists( 'tutor_utils' ) ) {
+		return null;
+	}
+	$v = tutor_utils()->get_quiz_option( $quiz, 'passing_grade', null );
+	return is_numeric( $v ) ? (int) $v : null;
+}
+
 function st_date( $ts ) {
 	return $ts ? wp_date( 'Y/m/d H:i', $ts ) : '';
 }
 
 function st_csv_columns( $modules ) {
-	$cols = array( 'Learner name', 'Username', 'Email', 'Course', 'Enrolled date', 'Lessons completed', 'Total lessons', 'Percent complete', 'Course completed' );
+	$cols = array( 'Learner name', 'Username', 'Email', 'Course', 'Enrolled date (' . st_tz_label() . ')', 'Lessons completed', 'Total lessons', 'Percent complete', 'Course completed' );
 	foreach ( $modules as $m ) {
 		$cols[] = 'Module ' . $m['n'] . ' time (minutes)';
 	}
@@ -586,7 +863,7 @@ function st_csv_columns( $modules ) {
 	foreach ( $modules as $m ) {
 		$cols[] = 'Module ' . $m['n'] . ' quiz best score (%)';
 	}
-	return array_merge( $cols, array( 'Quizzes attempted', 'Assignments submitted', 'Assignments marked', 'Assignments awaiting review', 'Last activity' ) );
+	return array_merge( $cols, array( 'Quizzes attempted', 'Assignments submitted', 'Assignments marked', 'Assignments awaiting review', 'Last activity (' . st_tz_label() . ')' ) );
 }
 
 function st_csv_row( $r, $modules ) {
@@ -777,6 +1054,78 @@ add_action(
 	}
 );
 
+/** Charts for the staff overview, drawn from st_report() figures only. */
+function st_staff_charts( $s ) {
+	$mods = (array) $s['mod'];
+	if ( ! $mods || ! $s['enrolled'] ) {
+		return '';
+	}
+	$pct = function ( $v ) {
+		return max( 0, min( 100, (int) round( (float) $v ) ) );
+	};
+	$out = '<div class="st-charts">';
+
+	$out .= '<figure class="st-chart"><figcaption><h3>Module completion</h3><p>Share of the ' . (int) $s['enrolled'] . ' enrolled learners who finished each module</p></figcaption><ul class="st-hbars">';
+	foreach ( $mods as $m ) {
+		$v    = $pct( $m['done_rate'] );
+		$out .= '<li><span class="st-hbars__label">Module ' . (int) $m['n'] . '</span><span class="st-hbars__val">' . $v . '%</span><span class="st-hbars__track" aria-hidden="true"><span style="width:' . $v . '%"></span></span></li>';
+	}
+	$out .= '</ul></figure>';
+
+	$pass_seen = array_filter( array_column( $mods, 'pass' ), 'is_numeric' );
+	$out      .= '<figure class="st-chart"><figcaption><h3>Average best quiz score</h3><p>Best attempt per learner, averaged by module' . ( $pass_seen ? '. The gold line is the pass mark.' : '' ) . '</p></figcaption><ul class="st-hbars st-hbars--quiz">';
+	foreach ( $mods as $m ) {
+		$has  = null !== $m['avg_quiz'];
+		$v    = $has ? $pct( $m['avg_quiz'] ) : 0;
+		$pass = is_numeric( $m['pass'] ) ? $pct( $m['pass'] ) : null;
+		$ok   = $has && ( null === $pass || $v >= $pass );
+		$out .= '<li><span class="st-hbars__label">Module ' . (int) $m['n'] . '</span><span class="st-hbars__val">' . ( $has ? $v . '%' : 'No attempts yet' ) . '</span><span class="st-hbars__track" aria-hidden="true"><span class="' . ( $ok ? '' : 'is-below' ) . '" style="width:' . $v . '%"></span>' . ( null !== $pass ? '<i class="st-passline" style="left:' . $pass . '%"></i>' : '' ) . '</span></li>';
+	}
+	$out .= '</ul>' . ( $pass_seen ? '<p class="st-chart__key"><i class="st-passkey"></i> Pass mark ' . (int) max( $pass_seen ) . '%</p>' : '' ) . '</figure>';
+
+	$times = array_map( 'intval', array_column( $mods, 'avg_time' ) );
+	$top   = max( 1, max( $times ) );
+	$out  .= '<figure class="st-chart"><figcaption><h3>Average time per learner</h3><p>Active minutes in each module, counted while a lesson or quiz is open and in use</p></figcaption><ul class="st-cols">';
+	foreach ( $mods as $m ) {
+		$t    = (int) $m['avg_time'];
+		$out .= '<li><span class="st-cols__val">' . $t . ' min</span><span class="st-cols__bar" aria-hidden="true"><span style="height:' . $pct( 100 * $t / $top ) . '%"></span></span><span class="st-cols__label">Module ' . (int) $m['n'] . '</span></li>';
+	}
+	$out .= '</ul></figure>';
+
+	$bands = array( 'Not started', 'Under half', 'Half or more', 'Completed' );
+	$out  .= '<figure class="st-chart"><figcaption><h3>Learner progress</h3><p>How far each of the ' . (int) $s['enrolled'] . ' enrolled learners is through the course</p></figcaption>' . st_stack_chart( array_combine( $bands, $s['bands'] ), array( 'st-k0', 'st-k1', 'st-k2', 'st-k3' ), 'learner', 'learners' ) . '</figure>';
+
+	$a     = $s['assess'];
+	$parts = array( 'Awaiting review' => $a['awaiting'], 'Passed' => $a['passed'], 'Resubmission required' => $a['resubmit'] );
+	$cls   = array( 'st-kwait', 'st-kpass', 'st-kredo' );
+	if ( $a['marked'] ) {
+		$parts['Marked'] = $a['marked'];
+		$cls[]           = 'st-k2';
+	}
+	$out .= '<figure class="st-chart"><figcaption><h3>Assignment results</h3><p>Latest submission for each learner and assignment</p></figcaption>' . st_stack_chart( $parts, $cls, 'assignment', 'assignments' ) . '</figure>';
+
+	return $out . '</div>';
+}
+
+/** One stacked bar with a legend of counts. */
+function st_stack_chart( $parts, $classes, $one, $many ) {
+	$total = array_sum( $parts );
+	if ( ! $total ) {
+		return '<p class="st-small">Nothing to show yet.</p>';
+	}
+	$bar    = '<div class="st-stack" aria-hidden="true">';
+	$legend = '<ul class="st-legend">';
+	$i      = 0;
+	foreach ( $parts as $label => $n ) {
+		$c = $classes[ $i++ ];
+		if ( $n ) {
+			$bar .= '<span class="' . esc_attr( $c ) . '" style="flex:' . (int) $n . '"></span>';
+		}
+		$legend .= '<li><i class="' . esc_attr( $c ) . '"></i><span>' . esc_html( $label ) . '</span><b>' . (int) $n . ' ' . esc_html( 1 === (int) $n ? $one : $many ) . '</b></li>';
+	}
+	return $bar . '</div>' . $legend . '</ul>';
+}
+
 /* =========================================================================
  * 8. Staff area (front end shortcode and wp-admin page share one renderer)
  * ====================================================================== */
@@ -800,6 +1149,8 @@ function st_render_staff_area() {
 		<div class="st-kpi"><span class="st-kpi__n"><?php echo $s['enrolled'] ? (int) round( 100 * $s['completed'] / $s['enrolled'] ) : 0; ?>%</span><span>Course completion rate (<?php echo (int) $s['completed']; ?> of <?php echo (int) $s['enrolled']; ?>)</span></div>
 		<div class="st-kpi"><span class="st-kpi__n"><?php echo (int) $s['waiting']; ?></span><a href="#st-assignments">Assignments awaiting review →</a></div>
 	</div>
+	<?php echo st_staff_charts( $s ); // phpcs:ignore ?>
+	<h3 class="st-table-title">Module figures</h3>
 	<div class="st-scroll"><table class="st-table"><thead><tr><th>Module</th><th>Module completion rate</th><th>Average best quiz score</th><th>Average time per learner</th></tr></thead><tbody>
 	<?php foreach ( $s['mod'] as $n => $m ) : ?>
 		<tr><td><?php echo esc_html( $m['title'] ); ?></td><td><span class="st-bar"><span style="width:<?php echo (int) $m['done_rate']; ?>%"></span></span> <?php echo (int) $m['done_rate']; ?>%</td><td><?php echo null === $m['avg_quiz'] ? 'No attempts yet' : (int) $m['avg_quiz'] . '%'; ?></td><td><?php echo (int) $m['avg_time']; ?> min</td></tr>
@@ -824,10 +1175,12 @@ function st_render_staff_area() {
 		<td><span class="st-bar"><span style="width:<?php echo (int) $r['percent']; ?>%"></span></span> <?php echo (int) $r['percent']; ?>%</td>
 		<?php foreach ( $rep['modules'] as $m ) : ?><td><?php echo (int) st_minutes( $r['time'][ $m['n'] ] ); ?> min</td><?php endforeach; ?>
 		<?php foreach ( $rep['modules'] as $m ) : $q = $r['quiz'][ $m['n'] ]; ?><td><?php echo null === $q ? '<span class="st-muted">not yet</span>' : (int) $q . '%'; ?></td><?php endforeach; ?>
-		<td><?php echo (int) $r['sub']; ?> sent<?php echo $r['waiting'] ? ', ' . (int) $r['waiting'] . ' to mark' : ''; ?></td>
+		<?php $redo = count( array_keys( $r['assess'], 'resubmit', true ) ); ?>
+		<td><?php echo (int) $r['sub']; ?> sent<?php echo $r['waiting'] ? ', ' . (int) $r['waiting'] . ' to mark' : ''; ?><?php echo $redo ? ', ' . (int) $redo . ' to resubmit' : ''; ?></td>
 		<td><?php echo esc_html( wp_date( 'j M H:i', $r['last'] ) ); ?></td></tr>
 	<?php endforeach; ?>
 	</tbody></table></div>
+	<p class="st-small">All times are <?php echo esc_html( st_tz_label() ); ?>, the same clock learners see on their quiz results and in the CSV export.</p>
 	<script>
     (() => {
         const section = document.getElementById('st-learners');
@@ -859,12 +1212,13 @@ function st_render_staff_area() {
 		$total = (int) get_post_meta( $lid, '_st_total_marks', true );
 		$total = $total ? $total : 10;
 		$graded = 'graded' === get_post_meta( $sub->ID, '_st_status', true );
+		$akey   = st_assessment( $sub )['key'];
 		$author = get_userdata( $sub->post_author );
 		?>
-		<article class="st-sub <?php echo $graded ? 'is-graded' : 'is-waiting'; ?>">
-			<header><strong><?php echo esc_html( $author ? $author->display_name : 'Learner' ); ?></strong> <span class="st-badge"><?php echo esc_html( st_status_label( $sub ) ); ?></span><br>
-			<span class="st-small"><?php echo esc_html( get_the_title( $lid ) ); ?> | <?php echo esc_html( get_the_date( 'j M Y H:i', $sub ) ); ?></span></header>
-			<?php if ( $file ) : ?><p><a href="<?php echo esc_url( wp_get_attachment_url( $file ) ); ?>" target="_blank" rel="noopener"><?php echo esc_html( st_file_label( $file ) ); ?></a></p><?php endif; ?>
+		<article class="st-sub <?php echo $graded ? 'is-graded' : 'is-waiting'; ?> is-<?php echo esc_attr( $akey ); ?>">
+			<header><strong><?php echo esc_html( $author ? $author->display_name : 'Learner' ); ?></strong> <?php echo st_status_badge( $sub ); // phpcs:ignore ?><br>
+			<span class="st-small"><?php echo esc_html( get_the_title( $lid ) ); ?> | Submitted <?php echo esc_html( get_the_date( 'j M Y H:i', $sub ) ); ?></span></header>
+			<?php echo st_sub_files_html( $sub->ID ); // phpcs:ignore ?>
 			<?php $note = get_post_meta( $sub->ID, '_st_note', true ); if ( $note ) : ?><p class="st-note">&#8220;<?php echo esc_html( $note ); ?>&#8221;</p><?php endif; ?>
 			<?php if ( current_user_can( 'st_grade_assignments' ) ) : ?>
 			<form method="post" action="<?php echo esc_url( $post_url ); ?>" class="st-grade">

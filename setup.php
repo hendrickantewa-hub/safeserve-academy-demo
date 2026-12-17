@@ -46,7 +46,8 @@ wp_set_current_user( $ss_admin_id );
 
 add_filter( 'tutor_enroll_data', function ( $data ) { $data['post_title'] = 'Course enrolment'; return $data; } );
 
-$ss_now = function_exists( 'tutor_time' ) ? tutor_time() : current_time( 'timestamp' );
+// Real Unix time. The helpers turn it into the forms Tutor stores (site clock text, tutor_time()).
+$ss_now = time();
 
 /* -------------------------------------------------------------------------
  * 1. Helpers
@@ -294,8 +295,9 @@ function safetrade_record_attempt( $course_id, $quiz_id, array $questions, $user
 		);
 	}
 
-	$started = gmdate( 'Y-m-d H:i:s', $ended_ts - ( $GLOBALS['st_attempt_minutes'] ?? 6 ) * MINUTE_IN_SECONDS );
-	$ended   = gmdate( 'Y-m-d H:i:s', $ended_ts );
+	// Tutor stores attempt times as site clock text (Windhoek time), like date( 'Y-m-d H:i:s', tutor_time() ).
+	$started = wp_date( 'Y-m-d H:i:s', $ended_ts - ( $GLOBALS['st_attempt_minutes'] ?? 6 ) * MINUTE_IN_SECONDS );
+	$ended   = wp_date( 'Y-m-d H:i:s', $ended_ts );
 
 	$attempt = array(
 		'course_id'                => $course_id,
@@ -356,8 +358,8 @@ function safetrade_complete_lesson( $lesson_id, $user_id, $ts ) {
 	} elseif ( method_exists( tutor_utils(), 'mark_lesson_complete' ) ) {
 		tutor_utils()->mark_lesson_complete( $lesson_id, $user_id );
 	}
-	// Same meta key Tutor uses. Set the timestamp so the history looks natural.
-	update_user_meta( $user_id, '_tutor_completed_lesson_id_' . $lesson_id, $ts );
+	// Same meta key Tutor uses, in Tutor's form: tutor_time(), which is Unix time plus the site offset.
+	update_user_meta( $user_id, '_tutor_completed_lesson_id_' . $lesson_id, $ts + wp_timezone()->getOffset( new DateTimeImmutable( '@' . $ts ) ) );
 }
 
 /**
@@ -377,8 +379,8 @@ function safetrade_enrol( $course_id, $user_id, $ts ) {
 	$wpdb->update(
 		$wpdb->posts,
 		array(
-			'post_date'     => gmdate( 'Y-m-d H:i:s', $ts ),
-			'post_date_gmt' => get_gmt_from_date( gmdate( 'Y-m-d H:i:s', $ts ) ),
+			'post_date'     => wp_date( 'Y-m-d H:i:s', $ts ),
+			'post_date_gmt' => gmdate( 'Y-m-d H:i:s', $ts ),
 			'post_status'   => 'completed',
 		),
 		array( 'ID' => $enrol_id )
@@ -1112,6 +1114,61 @@ a.st-chip--link{background:#fff;box-shadow:inset 0 0 0 1.5px var(--st-leaf);}
 .st-staff .st-tabs{position:static;border-bottom:1px solid #d9e4df;padding-bottom:14px}
 .st-staff .st-bar{width:clamp(70px,12vw,160px);height:10px}
 .st-staff .st-bar span{background:#157053}
+/* Assessment status badges (activity and assessment are shown apart) */
+.st-badge--submitted{background:#e3eae4;color:#103f34}
+.st-badge--awaiting{background:#fff0cf;color:#643b13}
+.st-badge--passed,.st-badge--marked{background:#dcefd5;color:#1d5a2c}
+.st-badge--resubmit{background:#fbe2d8;color:#8a3215}
+.st-sub.is-resubmit{border-left-color:#c4623e}
+.st-sub.is-awaiting{border-left-color:#e2a72e}
+.academy .ac-row em .st-badge{margin-left:6px;font-style:normal;white-space:normal}
+.academy .ac-row.is-resubmit{background:#fdf3ee}
+.ac-unit.is-resubmit summary b{background:#fbe2d8;color:#8a3215}
+.ac-legend{display:grid;gap:8px;margin:0 0 16px;padding:14px 16px;list-style:none;border:1px solid #dae4de;border-radius:10px;background:#fff;font-size:.9rem;color:#355046}
+.ac-legend li{margin:0}
+.ac-legend .st-badge{margin-right:6px}
+.st-resubmit{margin:0 0 14px}
+/* Several photos: previews before upload, thumbnails after */
+.st-previews,.st-thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin:8px 0 12px;padding:0;list-style:none}
+.st-previews:empty{display:none}
+.st-previews li,.st-thumbs li{margin:0;min-width:0}
+.st-previews li{display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid #dae4de;border-radius:10px;background:#fff}
+.st-previews img,.st-thumbs img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#e3eae4}
+.st-previews .st-small{font-size:.75rem;line-height:1.3;overflow-wrap:anywhere}
+.st-remove{align-self:flex-start;border:1px solid #c4623e;background:#fff;color:#8a3215;border-radius:6px;padding:3px 10px;font-size:.78rem;font-weight:600;cursor:pointer}
+.st-remove:hover,.st-remove:focus{background:#fbe2d8;color:#8a3215}
+.st-sublist .st-thumbs{max-width:440px}
+/* Staff overview charts, real figures from the course records */
+.st-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin:18px 0 22px}
+.st-chart{margin:0;padding:18px;border:1px solid #dae4de;border-radius:10px;background:#fff;min-width:0}
+.st-chart h3{margin:0;font-size:1.05rem;color:#103f34}
+.st-chart figcaption p{margin:4px 0 16px;font-size:.82rem;line-height:1.4;color:#466057}
+.st-hbars{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.st-hbars li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px 10px;margin:0}
+.st-hbars__label{font-size:.86rem;color:#1f3a30}
+.st-hbars__val{font-weight:700;font-size:.92rem;color:#103f34;font-variant-numeric:tabular-nums;white-space:nowrap}
+.st-hbars__track{grid-column:1/-1;position:relative;height:12px;border-radius:99px;background:#e3eae4}
+.st-hbars__track>span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#103f34,#157053)}
+.st-hbars__track>span.is-below{background:linear-gradient(90deg,#b4552f,#c4623e)}
+.st-passline{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;border-radius:2px;background:#e2a72e}
+.st-chart__key{display:flex;align-items:center;gap:8px;margin:14px 0 0;font-size:.8rem;color:#643b13}
+.st-passkey{display:inline-block;width:3px;height:14px;border-radius:2px;background:#e2a72e}
+.st-cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;align-items:end;margin:0;padding:0;list-style:none}
+.st-cols li{display:flex;flex-direction:column;align-items:center;gap:6px;margin:0;min-width:0}
+.st-cols__val{font-weight:700;font-size:.85rem;color:#103f34;white-space:nowrap}
+.st-cols__bar{display:flex;align-items:flex-end;width:100%;max-width:56px;height:130px;border-radius:8px;background:#f1f6f2}
+.st-cols__bar>span{display:block;width:100%;border-radius:8px;background:linear-gradient(180deg,#e2a72e,#c98f1c)}
+.st-cols__label{font-size:.78rem;color:#466057;text-align:center}
+.st-stack{display:flex;height:22px;border-radius:99px;overflow:hidden;background:#e3eae4;gap:2px}
+.st-stack>span{display:block;min-width:6px}
+.st-legend{display:grid;gap:8px;margin:14px 0 0;padding:0;list-style:none}
+.st-legend li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin:0;font-size:.86rem;color:#1f3a30}
+.st-legend i{display:inline-block;width:12px;height:12px;border-radius:3px}
+.st-legend b{font-variant-numeric:tabular-nums;color:#103f34;white-space:nowrap}
+.st-k0{background:#cfdcd4}.st-k1{background:#7fb39a}.st-k2{background:#157053}.st-k3{background:#103f34}
+.st-kwait{background:#e2a72e}.st-kpass{background:#157053}.st-kredo{background:#c4623e}
+.st-table-title{margin:6px 0 10px;font-size:1.05rem}
+.st-sublist li>strong{display:block;margin-bottom:4px}
 ';
 wp_update_custom_css_post( $ss_css );
 $ss_topt = (array) get_option( 'tutor_option', array() );
@@ -1153,6 +1210,61 @@ update_option( 'safetrade_staff_css', '.st-staff{max-width:1200px}.st-kpis{displ
 .st-staff .st-tabs{position:static;border-bottom:1px solid #d9e4df;padding-bottom:14px}
 .st-staff .st-bar{width:clamp(70px,12vw,160px);height:10px}
 .st-staff .st-bar span{background:#157053}
+/* Assessment status badges (activity and assessment are shown apart) */
+.st-badge--submitted{background:#e3eae4;color:#103f34}
+.st-badge--awaiting{background:#fff0cf;color:#643b13}
+.st-badge--passed,.st-badge--marked{background:#dcefd5;color:#1d5a2c}
+.st-badge--resubmit{background:#fbe2d8;color:#8a3215}
+.st-sub.is-resubmit{border-left-color:#c4623e}
+.st-sub.is-awaiting{border-left-color:#e2a72e}
+.academy .ac-row em .st-badge{margin-left:6px;font-style:normal;white-space:normal}
+.academy .ac-row.is-resubmit{background:#fdf3ee}
+.ac-unit.is-resubmit summary b{background:#fbe2d8;color:#8a3215}
+.ac-legend{display:grid;gap:8px;margin:0 0 16px;padding:14px 16px;list-style:none;border:1px solid #dae4de;border-radius:10px;background:#fff;font-size:.9rem;color:#355046}
+.ac-legend li{margin:0}
+.ac-legend .st-badge{margin-right:6px}
+.st-resubmit{margin:0 0 14px}
+/* Several photos: previews before upload, thumbnails after */
+.st-previews,.st-thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin:8px 0 12px;padding:0;list-style:none}
+.st-previews:empty{display:none}
+.st-previews li,.st-thumbs li{margin:0;min-width:0}
+.st-previews li{display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid #dae4de;border-radius:10px;background:#fff}
+.st-previews img,.st-thumbs img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#e3eae4}
+.st-previews .st-small{font-size:.75rem;line-height:1.3;overflow-wrap:anywhere}
+.st-remove{align-self:flex-start;border:1px solid #c4623e;background:#fff;color:#8a3215;border-radius:6px;padding:3px 10px;font-size:.78rem;font-weight:600;cursor:pointer}
+.st-remove:hover,.st-remove:focus{background:#fbe2d8;color:#8a3215}
+.st-sublist .st-thumbs{max-width:440px}
+/* Staff overview charts, real figures from the course records */
+.st-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin:18px 0 22px}
+.st-chart{margin:0;padding:18px;border:1px solid #dae4de;border-radius:10px;background:#fff;min-width:0}
+.st-chart h3{margin:0;font-size:1.05rem;color:#103f34}
+.st-chart figcaption p{margin:4px 0 16px;font-size:.82rem;line-height:1.4;color:#466057}
+.st-hbars{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.st-hbars li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px 10px;margin:0}
+.st-hbars__label{font-size:.86rem;color:#1f3a30}
+.st-hbars__val{font-weight:700;font-size:.92rem;color:#103f34;font-variant-numeric:tabular-nums;white-space:nowrap}
+.st-hbars__track{grid-column:1/-1;position:relative;height:12px;border-radius:99px;background:#e3eae4}
+.st-hbars__track>span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#103f34,#157053)}
+.st-hbars__track>span.is-below{background:linear-gradient(90deg,#b4552f,#c4623e)}
+.st-passline{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;border-radius:2px;background:#e2a72e}
+.st-chart__key{display:flex;align-items:center;gap:8px;margin:14px 0 0;font-size:.8rem;color:#643b13}
+.st-passkey{display:inline-block;width:3px;height:14px;border-radius:2px;background:#e2a72e}
+.st-cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;align-items:end;margin:0;padding:0;list-style:none}
+.st-cols li{display:flex;flex-direction:column;align-items:center;gap:6px;margin:0;min-width:0}
+.st-cols__val{font-weight:700;font-size:.85rem;color:#103f34;white-space:nowrap}
+.st-cols__bar{display:flex;align-items:flex-end;width:100%;max-width:56px;height:130px;border-radius:8px;background:#f1f6f2}
+.st-cols__bar>span{display:block;width:100%;border-radius:8px;background:linear-gradient(180deg,#e2a72e,#c98f1c)}
+.st-cols__label{font-size:.78rem;color:#466057;text-align:center}
+.st-stack{display:flex;height:22px;border-radius:99px;overflow:hidden;background:#e3eae4;gap:2px}
+.st-stack>span{display:block;min-width:6px}
+.st-legend{display:grid;gap:8px;margin:14px 0 0;padding:0;list-style:none}
+.st-legend li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin:0;font-size:.86rem;color:#1f3a30}
+.st-legend i{display:inline-block;width:12px;height:12px;border-radius:3px}
+.st-legend b{font-variant-numeric:tabular-nums;color:#103f34;white-space:nowrap}
+.st-k0{background:#cfdcd4}.st-k1{background:#7fb39a}.st-k2{background:#157053}.st-k3{background:#103f34}
+.st-kwait{background:#e2a72e}.st-kpass{background:#157053}.st-kredo{background:#c4623e}
+.st-table-title{margin:6px 0 10px;font-size:1.05rem}
+.st-sublist li>strong{display:block;margin-bottom:4px}
 ' );
 
 /* -------------------------------------------------------------------------

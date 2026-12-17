@@ -240,8 +240,9 @@ function safetrade_record_attempt( $course_id, $quiz_id, array $questions, $user
 		);
 	}
 
-	$started = gmdate( 'Y-m-d H:i:s', $ended_ts - ( $GLOBALS['st_attempt_minutes'] ?? 6 ) * MINUTE_IN_SECONDS );
-	$ended   = gmdate( 'Y-m-d H:i:s', $ended_ts );
+	// Tutor stores attempt times as site clock text (Windhoek time), like date( 'Y-m-d H:i:s', tutor_time() ).
+	$started = wp_date( 'Y-m-d H:i:s', $ended_ts - ( $GLOBALS['st_attempt_minutes'] ?? 6 ) * MINUTE_IN_SECONDS );
+	$ended   = wp_date( 'Y-m-d H:i:s', $ended_ts );
 
 	$attempt = array(
 		'course_id'                => $course_id,
@@ -302,8 +303,8 @@ function safetrade_complete_lesson( $lesson_id, $user_id, $ts ) {
 	} elseif ( method_exists( tutor_utils(), 'mark_lesson_complete' ) ) {
 		tutor_utils()->mark_lesson_complete( $lesson_id, $user_id );
 	}
-	// Same meta key Tutor uses. Set the timestamp so the history looks natural.
-	update_user_meta( $user_id, '_tutor_completed_lesson_id_' . $lesson_id, $ts );
+	// Same meta key Tutor uses, in Tutor's form: tutor_time(), which is Unix time plus the site offset.
+	update_user_meta( $user_id, '_tutor_completed_lesson_id_' . $lesson_id, $ts + wp_timezone()->getOffset( new DateTimeImmutable( '@' . $ts ) ) );
 }
 
 /**
@@ -323,8 +324,8 @@ function safetrade_enrol( $course_id, $user_id, $ts ) {
 	$wpdb->update(
 		$wpdb->posts,
 		array(
-			'post_date'     => gmdate( 'Y-m-d H:i:s', $ts ),
-			'post_date_gmt' => get_gmt_from_date( gmdate( 'Y-m-d H:i:s', $ts ) ),
+			'post_date'     => wp_date( 'Y-m-d H:i:s', $ts ),
+			'post_date_gmt' => gmdate( 'Y-m-d H:i:s', $ts ),
 			'post_status'   => 'completed',
 		),
 		array( 'ID' => $enrol_id )

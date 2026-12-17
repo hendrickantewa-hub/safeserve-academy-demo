@@ -21,20 +21,29 @@ function st_learning_plan( $uid, $course ) {
             foreach ( $m[ $type ] as $id ) {
                 $done = (bool) get_user_meta( $uid, '_tutor_completed_lesson_id_' . $id, true );
                 $status = $done ? 'Complete' : 'To do';
+                $assess = null;
                 if ( 'quizzes' === $type ) {
                     $done = isset( $scores[ $id ] );
                     $status = $done ? 'Best score ' . (int) $scores[ $id ]->score . '%' : 'To do';
                 }
                 if ( 'assignments' === $type ) {
+                    // Activity (was a file sent?) and assessment (what did staff decide?) are kept apart.
                     $done = isset( $subs[ $id ] );
-                    $status = $done ? st_status_label( $subs[ $id ] ) : 'Not submitted';
+                    $status = $done ? 'Submitted ' . get_the_date( 'j M', $subs[ $id ] ) : 'Not submitted';
+                    if ( $done ) {
+                        $assess = st_assessment( $subs[ $id ] );
+                        $assess['text'] = st_status_label( $subs[ $id ] );
+                    }
                 }
-                $steps[] = compact( 'id', 'type', 'label', 'done', 'status' );
+                $steps[] = compact( 'id', 'type', 'label', 'done', 'status', 'assess' );
             }
         }
         if ( ! $steps ) continue;
         $m['steps'] = $steps;
         $m['count'] = count( array_filter( array_column( $steps, 'done' ) ) );
+        $keys = array_column( array_filter( array_column( $steps, 'assess' ) ), 'key' );
+        $m['resubmit'] = in_array( 'resubmit', $keys, true );
+        $m['awaiting'] = in_array( 'awaiting', $keys, true );
         $m['name'] = preg_replace( '/^Module [0-9]+: /', '', $m['title'] );
         $m['minutes'] = st_minutes( (int) get_user_meta( $uid, '_st_time_' . $m['id'], true ) );
         $plan[] = $m;
@@ -54,16 +63,20 @@ function st_learning_home( $content ) {
     $tabs = array( 'overview'=>'Overview', 'modules'=>'Modules', 'assignments'=>'Assignments', 'resources'=>'Resources', 'progress'=>'Progress' );
     $tab = sanitize_key( $_GET['learning'] ?? 'overview' );
     if ( ! isset( $tabs[ $tab ] ) ) $tab = 'overview';
-    $next = null;
+    $next = $redo_first = null;
     $total = $finished = 0;
     foreach ( $plan as $module ) {
         $total += count( $module['steps'] );
         $finished += $module['count'];
         foreach ( $module['steps'] as $step ) {
+            if ( 'resubmit' === ( $step['assess']['key'] ?? '' ) && ! $redo_first ) $redo_first = array( $module, $step );
             if ( ! $step['done'] && ! $next ) $next = array( $module, $step );
         }
     }
+    // An assignment marked below the pass mark comes first: the learner is asked to resubmit, not moved on.
+    if ( $redo_first ) $next = $redo_first;
     $pct = (int) round( 100 * $finished / $total );
+    $redo_next = $next && 'resubmit' === ( $next[1]['assess']['key'] ?? '' );
     $photo = wp_get_attachment_url( (int) get_option( 'st_kitchen_photo' ) );
     ob_start();
     ?>
@@ -81,8 +94,13 @@ function st_learning_home( $content ) {
       <div class="ac-banner"><div>
         <small><?php echo $next ? 'Module ' . (int) $next[0]['n'] . ' of ' . count($plan) : 'All activities finished'; ?></small>
         <h2><?php echo $next ? esc_html( $next[0]['name'] ) : 'Review your work'; ?></h2>
+        <?php if ( $redo_next ) : $a = $next[1]['assess']; ?>
+        <p><span class="st-badge st-badge--resubmit">Resubmission required</span> <?php echo esc_html( $next[1]['label'] . ': marked ' . (int) $a['marks'] . ' of ' . (int) $a['total'] . ', pass mark ' . (int) $a['pass'] . '. Read the feedback and upload an improved version.' ); ?></p>
+        <a class="st-btn" href="<?php echo esc_url( get_permalink( $next[1]['id'] ) . '#st-assign' ); ?>">Resubmit assignment &nbsp; →</a>
+        <?php else : ?>
         <p><?php echo $next ? esc_html( $next[1]['label'] ) : 'Check your quiz scores and assignment feedback.'; ?></p>
         <a class="st-btn" href="<?php echo esc_url( $next ? get_permalink( $next[1]['id'] ) : add_query_arg('learning','assignments',home_url('/')) ); ?>"><?php echo $next ? ( $finished ? 'Continue learning' : 'Start learning' ) : 'View assignments'; ?> &nbsp; →</a>
+        <?php endif; ?>
       </div><?php if ($photo) : ?><img src="<?php echo esc_url($photo); ?>" alt="A cook rinses tomatoes"><?php endif; ?></div>
       <?php endif; ?>
       <?php if ( in_array( $tab, array('overview','progress'), true ) ) : ?>
@@ -91,19 +109,32 @@ function st_learning_home( $content ) {
       <?php endif; ?>
       <h2><?php echo 'overview' === $tab ? 'Course modules' : esc_html($tabs[$tab]); ?></h2>
       <?php if ('progress' === $tab) : ?><p>Counts include finished lessons, attempted quizzes and submitted assignments. Marks and passing results are shown separately.</p><?php endif; ?>
+      <?php if ( in_array( $tab, array( 'assignments', 'progress' ), true ) ) : ?>
+      <ul class="ac-legend" aria-label="Assignment status key">
+        <li><span class="st-badge st-badge--submitted">Submitted</span> your file arrived and counts as an activity</li>
+        <li><span class="st-badge st-badge--awaiting">Awaiting review</span> staff have not marked it yet</li>
+        <li><span class="st-badge st-badge--passed">Passed</span> marked at or above the pass mark</li>
+        <li><span class="st-badge st-badge--resubmit">Resubmission required</span> marked below the pass mark, please upload again</li>
+      </ul>
+      <?php endif; ?>
       <?php foreach ( $plan as $m ) :
         $open = 'overview' !== $tab && 'modules' !== $tab || ($next && $next[0]['id'] === $m['id']);
-        $done = $m['count'] === count($m['steps']);
+        $done = $m['count'] === count($m['steps']) && ! $m['resubmit'];
+        if ( $m['resubmit'] ) $state = $m['count'] . ' of ' . count($m['steps']) . ' done · Resubmission required';
+        elseif ( $done && $m['awaiting'] ) $state = 'Finished · Awaiting review';
+        elseif ( $done ) $state = 'Finished';
+        else $state = $m['count'] . ' of ' . count($m['steps']) . ' done';
         ?>
-        <details class="ac-unit" <?php if($open) echo 'open'; ?>>
-          <summary><b><?php echo $done ? '✓' : sprintf('%02d',$m['n']); ?></b><strong><?php echo esc_html($m['name']); ?></strong>
-          <span><?php echo $done ? 'Finished' : $m['count'] . ' of ' . count($m['steps']) . ' done'; ?></span></summary>
+        <details class="ac-unit<?php echo $m['resubmit'] ? ' is-resubmit' : ''; ?>" <?php if($open) echo 'open'; ?>>
+          <summary><b><?php echo $m['resubmit'] ? '!' : ( $done ? '✓' : sprintf('%02d',$m['n']) ); ?></b><strong><?php echo esc_html($m['name']); ?></strong>
+          <span><?php echo esc_html( $state ); ?></span></summary>
           <?php if ('progress' === $tab) : ?><p><?php echo (int) $m['minutes']; ?> min active in this module</p><?php endif; ?>
           <?php foreach ( $m['steps'] as $item ) :
             $id = $item['id'];
             if ( 'assignments' === $tab && 'assignments' !== $item['type'] ) continue;
             if ( 'resources' !== $tab ) : ?>
-            <a class="ac-row" href="<?php echo esc_url(get_permalink($id)); ?>"><span><?php echo esc_html('assignments' === $tab ? get_the_title($id) : $item['label']); ?></span><em><?php echo esc_html($item['status']); ?> ↗</em></a>
+            <?php $redo = 'resubmit' === ( $item['assess']['key'] ?? '' ); ?>
+            <a class="ac-row<?php echo $redo ? ' is-resubmit' : ''; ?>" href="<?php echo esc_url(get_permalink($id) . ( $redo ? '#st-assign' : '' )); ?>"><span><?php echo esc_html('assignments' === $tab ? get_the_title($id) : $item['label']); ?></span><em><?php echo esc_html($item['status']); ?><?php if ( $item['assess'] ) : ?> <span class="st-badge st-badge--<?php echo esc_attr( $item['assess']['key'] ); ?>"><?php echo esc_html( $item['assess']['text'] ); ?></span><?php endif; ?><?php echo $redo ? ' Resubmit' : ''; ?> ↗</em></a>
             <?php endif;
             if ( 'lessons' === $item['type'] && in_array($tab,array('overview','modules','resources'),true) ) :
               foreach ( (array) get_post_meta($id,'_tutor_attachments',true) as $file ) :

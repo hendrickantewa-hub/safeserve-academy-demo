@@ -46,5 +46,6 @@ wp_set_current_user( $ss_admin_id );
 
 add_filter( 'tutor_enroll_data', function ( $data ) { $data['post_title'] = 'Course enrolment'; return $data; } );
 
-$ss_now = function_exists( 'tutor_time' ) ? tutor_time() : current_time( 'timestamp' );
+// Real Unix time. The helpers turn it into the forms Tutor stores (site clock text, tutor_time()).
+$ss_now = time();
 
